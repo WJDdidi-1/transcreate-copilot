@@ -148,7 +148,7 @@ asks for the kind of feedback Product Hunt makers can actually give.
 
 ## Quick start
 
-Requirements: Node.js 20+ and pnpm 10+ (this repo pins pnpm in `package.json`).
+Requirements: Node.js 22.12+ and pnpm 11+ (this repo pins pnpm in `package.json`).
 
 ```bash
 git clone https://github.com/your-org/transcreate-copilot.git

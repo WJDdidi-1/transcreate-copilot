@@ -9,7 +9,7 @@ workspace with three deliverables:
 
 ## Setup
 
-Requirements: Node.js 20+ and pnpm 10+ (the repo pins the pnpm version in
+Requirements: Node.js 22.12+ and pnpm 11+ (the repo pins the pnpm version in
 `package.json`).
 
 ```bash

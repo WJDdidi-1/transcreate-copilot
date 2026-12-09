@@ -132,7 +132,7 @@ TransCreate Copilot 是一个开源的跨语言 / 跨文化 transcreation（创�
 
 ## 快速开始
 
-环境要求：Node.js 20+ 和 pnpm 10+（仓库在 `package.json` 中固定了 pnpm 版本）。
+环境要求：Node.js 22.12+ 和 pnpm 11+（仓库在 `package.json` 中固定了 pnpm 版本）。
 
 ```bash
 git clone https://github.com/your-org/transcreate-copilot.git
