@@ -334,6 +334,7 @@ console.log(target.label, includedInQuery, url);
 - **网络：** 所有远程 LLM 请求都由 background service worker 发出，页面不会遇到 CORS，密钥也不会暴露给页面脚本。内置 AI 在设备端运行；Ollama 请求留在 localhost；super prompt 桥本身不发起请求。
 - **`host_permissions`：** 仍然保留 `https://*/*`，因为自定义端点（或 HTTPS 的 Ollama 主机）可以是任意用户提供的来源；`http://localhost/*` 和 `http://127.0.0.1/*` 用于默认本地 Ollama。扩展只会请求用户保存的 base URL。Content script 的匹配范围严格限制在 `reddit.com`、`x.com`、`twitter.com`、`producthunt.com`，不会读取或修改其他网站。
 - **最小权限：** 仅 `storage` 和 `activeTab`。没有 `tabs`、没有 `webRequest`、没有剪贴板权限（UI 使用 Clipboard API，并提供 DOM 兜底）。
+- **隐私：** 完整政策见 [PRIVACY.md](./PRIVACY.md)。Chrome 应用商店文案与审核材料见 [docs/store](./docs/store/README.md)。
 
 ## 仓库结构
 

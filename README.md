@@ -386,6 +386,8 @@ The same module exposes `buildVibeCheckSuperPrompt`, `checkBrowserAiAvailability
   `producthunt.com`; the extension does not read or modify other sites.
 - **Minimal API permissions:** `storage` and `activeTab` only. No `tabs`, no `webRequest`, no
   clipboard permission (the UI uses the Clipboard API with a DOM fallback).
+- **Privacy:** the full policy is [PRIVACY.md](./PRIVACY.md). Chrome Web Store listing copy and
+  reviewer material live in [docs/store](./docs/store/README.md).
 
 ## Repository layout
 
