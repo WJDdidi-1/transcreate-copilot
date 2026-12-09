@@ -5,7 +5,9 @@ import {
   buildVibeBridge,
   generateTranscreate,
   generateVibeCheck,
+  getBrowserAiDownloadState,
   getEngineStatus,
+  startBrowserAiDownload,
 } from "../lib/engines";
 import {
   type BackgroundMessage,
@@ -22,19 +24,35 @@ import {
   toPublicSettings,
 } from "../lib/settings";
 
+/** Browser/OS language used to resolve the `auto` preferences. */
+function systemTag(): string {
+  try {
+    const tag = browser.i18n?.getUILanguage?.();
+    if (tag) {
+      return tag;
+    }
+  } catch {
+    // Fall through to navigator.
+  }
+  return typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
+}
+
 async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse<unknown>> {
   switch (request.type) {
     case "settings:get":
       return { ok: true, data: await loadSettings() };
 
     case "settings:public":
-      return { ok: true, data: toPublicSettings(await loadSettings()) };
+      return { ok: true, data: toPublicSettings(await loadSettings(), systemTag()) };
 
     case "settings:save":
       return { ok: true, data: await saveSettings(normalizeSettings(request.settings)) };
 
-    case "llm:test":
-      return testConnection(toLlmConfig(normalizeSettings(request.settings)));
+    case "llm:test": {
+      const settings = await loadSettings();
+      const config = request.config ?? toLlmConfig(settings);
+      return testConnection(config);
+    }
 
     case "llm:transcreate": {
       const settings = await loadSettings();
@@ -72,6 +90,12 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       return { ok: true, data: await getEngineStatus(settings) };
     }
 
+    case "browserai:download":
+      return { ok: true, data: startBrowserAiDownload() };
+
+    case "browserai:download-status":
+      return { ok: true, data: getBrowserAiDownloadState() };
+
     case "ui:open-settings":
       await browser.runtime.openOptionsPage();
       return { ok: true, data: null };
@@ -89,6 +113,8 @@ export default defineBackground(() => {
     void (async () => {
       const stored = await browser.storage.local.get(SETTINGS_STORAGE_KEY);
       if (!stored[SETTINGS_STORAGE_KEY]) {
+        // `auto` resolves to browser.i18n.getUILanguage() for both the UI and
+        // the native language, so first-run settings adapt to the host.
         await saveSettings(DEFAULT_SETTINGS);
       }
     })();

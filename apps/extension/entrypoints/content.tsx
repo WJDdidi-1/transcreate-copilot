@@ -2,6 +2,7 @@ import { resolvePlatform } from "@transcreate/core";
 import { createRoot } from "react-dom/client";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import ContentApp from "../components/ContentApp";
+import { I18nProvider } from "../lib/i18n";
 // `?inline` makes Vite hand us the fully compiled Tailwind/global stylesheet as
 // a string. We pass it to createShadowRootUi below, so WXT writes a <style>
 // element directly inside the shadow root during mount. Nothing is fetched over
@@ -37,7 +38,11 @@ export default defineContentScript({
       css: contentStyles,
       onMount(container, _shadow, shadowHost) {
         const root = createRoot(container);
-        root.render(<ContentApp platform={platform} shadowHost={shadowHost} />);
+        root.render(
+          <I18nProvider>
+            <ContentApp platform={platform} shadowHost={shadowHost} />
+          </I18nProvider>,
+        );
         return root;
       },
       onRemove(root) {

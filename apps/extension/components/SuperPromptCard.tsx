@@ -1,9 +1,10 @@
-import type { WebAiTargetId } from "@transcreate/core";
+import { useI18n } from "../lib/i18n";
+import type { WebAiSelectionId } from "../lib/settings";
 import { WebAiIcon } from "./WebAiIcon";
 
 interface SuperPromptCardProps {
   prompt: string;
-  targetId: WebAiTargetId;
+  targetId: WebAiSelectionId;
   targetLabel: string;
   includedInQuery?: boolean;
   reason?: string | null;
@@ -32,6 +33,7 @@ export function SuperPromptCard({
   onCopyAndOpen,
   onOpenSettings,
 }: SuperPromptCardProps) {
+  const { t } = useI18n();
   const compact = size === "panel";
   const preview = compact ? prompt.slice(0, 700) : prompt;
 
@@ -42,10 +44,10 @@ export function SuperPromptCard({
         <header className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[8.5px] font-semibold uppercase tracking-[0.2em] text-cyan-300/80">
-              Zero-key bridge
+              {t("bridge.label")}
             </p>
             <h3 className="mt-1 text-[12.5px] font-semibold tracking-tight text-white">
-              Super prompt ready
+              {t("bridge.title")}
             </h3>
           </div>
           <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-2 py-1 text-[9px] font-medium text-slate-300">
@@ -66,12 +68,10 @@ export function SuperPromptCard({
         </div>
 
         <div className="mt-2 flex items-center justify-between text-[9px] text-slate-500">
-          <span>
-            Assembled locally · {prompt.length.toLocaleString()} chars · no key sent
-          </span>
+          <span>{t("bridge.assembled", { chars: prompt.length.toLocaleString() })}</span>
           {copied ? (
             <span className="tc-copy-pop inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 font-semibold text-emerald-200">
-              ✓ Copied
+              {t("bridge.copied")}
             </span>
           ) : null}
         </div>
@@ -81,7 +81,7 @@ export function SuperPromptCard({
         ) : null}
         {includedInQuery === false ? (
           <p className="mt-1 text-[9.5px] leading-relaxed text-cyan-100/45">
-            The provider cannot prefill a prompt, so the full brief is copied for you to paste.
+            {t("bridge.providerNoPrefill")}
           </p>
         ) : null}
 
@@ -93,7 +93,9 @@ export function SuperPromptCard({
           >
             <span className="tc-sheen pointer-events-none absolute inset-0" />
             <span className="relative flex items-center gap-1.5">
-              {copied ? "Open" : "Copy & open"} {targetLabel}
+              {copied
+                ? t("bridge.open", { target: targetLabel })
+                : t("bridge.copyOpen", { target: targetLabel })}
               <span aria-hidden="true">↗</span>
             </span>
           </button>
@@ -103,7 +105,7 @@ export function SuperPromptCard({
               onClick={onCopy}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[10px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-cyan-200 active:scale-[0.99]"
             >
-              {copied ? "✓ Copied to clipboard" : "Copy prompt only"}
+              {copied ? t("bridge.copiedClipboard") : t("bridge.copyOnly")}
             </button>
             {onOpenSettings ? (
               <button
@@ -111,7 +113,7 @@ export function SuperPromptCard({
                 onClick={onOpenSettings}
                 className="rounded-xl border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200"
               >
-                Settings
+                {t("bridge.settings")}
               </button>
             ) : null}
           </div>

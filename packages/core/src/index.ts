@@ -78,6 +78,50 @@ export type {
   WebAiUrl,
 } from "./prompts/superPrompt.js";
 
+export {
+  buildCustomWebAiUrl,
+  CUSTOM_WEB_AI_PLACEHOLDER,
+  customWebAiLabel,
+  MAX_CUSTOM_WEB_AI_QUERY_LENGTH,
+  normalizeCustomWebAiUrl,
+} from "./webai/custom.js";
+export type { CustomWebAiUrlResult } from "./webai/custom.js";
+
+export {
+  DEFAULT_LANGUAGE,
+  DEFAULT_UI_LANGUAGE,
+  LANGUAGES,
+  LANGUAGE_CODES,
+  UI_LANGUAGES,
+  UI_LANGUAGE_CODES,
+  detectLanguage,
+  detectUiLanguage,
+  dictionaries,
+  en,
+  getLanguage,
+  getUiLanguage,
+  isLanguageCode,
+  isMessageKey,
+  isUiLanguageCode,
+  isUiLanguagePreference,
+  languageDirection,
+  languageEnglishName,
+  languageNativeName,
+  resolveNativeLanguage,
+  resolveUiLanguage,
+  translate,
+} from "./i18n/index.js";
+export type {
+  Language,
+  LanguageCode,
+  MessageDictionary,
+  MessageKey,
+  TranslateParams,
+  UiLanguage,
+  UiLanguageCode,
+  UiLanguagePreference,
+} from "./i18n/index.js";
+
 export { extractJson, parseModelJson } from "./client/json.js";
 export type { JsonExtractionResult, ModelJsonError, ModelJsonResult } from "./client/json.js";
 

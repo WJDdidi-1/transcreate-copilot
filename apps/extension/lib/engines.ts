@@ -1,31 +1,76 @@
 import {
+  buildCustomWebAiUrl,
   buildTranscreateSuperPrompt,
   buildVibeCheckSuperPrompt,
   buildWebAiUrl,
   callTranscreate,
   callVibeCheck,
   checkBrowserAiAvailability,
+  customWebAiLabel,
   DEFAULT_OLLAMA_BASE_URL,
   getBrowserAiModel,
   listOllamaModels,
+  resolveUiLanguage,
   transcreateWithBrowserAi,
+  translate,
   vibeCheckWithBrowserAi,
+  type BrowserAiSession,
   type TranscreateInput,
   type TranscreateResponse,
+  type UiLanguageCode,
   type VibeCheckInput,
   type VibeCheckResponse,
 } from "@transcreate/core";
-import type { BridgePayload, EngineStatus, GenerateOutcome } from "./engine-contract";
-import {
-  toLlmConfig,
-  toOllamaLlmConfig,
-  type ExtensionSettings,
-} from "./settings";
+import { browser } from "wxt/browser";
+import type {
+  BridgePayload,
+  BrowserAiDownloadState,
+  EngineStatus,
+  GenerateOutcome,
+} from "./engine-contract";
+import { toLlmConfig, toOllamaLlmConfig, type ExtensionSettings } from "./settings";
 
 const OLLAMA_TIMEOUT_MS = 90_000;
 const CUSTOM_TIMEOUT_MS = 45_000;
 
+function uiLocale(settings: ExtensionSettings): UiLanguageCode {
+  let systemTag = "en";
+  try {
+    systemTag = browser.i18n?.getUILanguage?.() || "";
+  } catch {
+    systemTag = "";
+  }
+  if (!systemTag && typeof navigator !== "undefined" && navigator.language) {
+    systemTag = navigator.language;
+  }
+  return resolveUiLanguage(settings.uiLanguage, systemTag || "en");
+}
+
+/** Build the bridge payload, including the user's custom web-AI URL template. */
 function bridgePayload(settings: ExtensionSettings, prompt: string): BridgePayload {
+  if (settings.webAiTarget === "custom") {
+    const built = buildCustomWebAiUrl(prompt, settings.customWebAiUrl);
+    if (built.ok) {
+      return {
+        prompt,
+        url: built.url,
+        targetId: "custom",
+        targetLabel: settings.customWebAiName || customWebAiLabel("", settings.customWebAiUrl),
+        includedInQuery: built.includedInQuery,
+      };
+    }
+    // An invalid custom URL must never dead-end the bridge: fall back to the
+    // default provider, while still handing the full prompt to the clipboard.
+    const fallback = buildWebAiUrl(prompt);
+    return {
+      prompt,
+      url: fallback.url,
+      targetId: fallback.target.id,
+      targetLabel: fallback.target.label,
+      includedInQuery: fallback.includedInQuery,
+    };
+  }
+
   const { target, url, includedInQuery } = buildWebAiUrl(prompt, settings.webAiTarget);
   return {
     prompt,
@@ -77,6 +122,10 @@ async function resolveOllamaModel(settings: ExtensionSettings, notes: string[]):
   return first.name;
 }
 
+function fallbackReason(settings: ExtensionSettings): string {
+  return translate(uiLocale(settings), "drawer.engineFallbackReason");
+}
+
 /**
  * Engine router for transcreation.
  *
@@ -89,6 +138,7 @@ export async function generateTranscreate(
   input: TranscreateInput,
 ): Promise<GenerateOutcome<TranscreateResponse>> {
   const notes: string[] = [];
+  const locale = uiLocale(settings);
 
   const browserAi = getBrowserAiModel(globalThis);
   if (browserAi) {
@@ -98,9 +148,7 @@ export async function generateTranscreate(
     }
     notes.push(attempt.reason);
   } else {
-    notes.push(
-      "Chrome built-in AI is not available in this browser, so the extension used the next engine.",
-    );
+    notes.push(translate(locale, "engine.browserAi.detail"));
   }
 
   const wantsOllama =
@@ -122,9 +170,10 @@ export async function generateTranscreate(
     }
   }
 
-  if (settings.apiKey.trim()) {
+  const config = toLlmConfig(settings);
+  if (config.apiKey.trim()) {
     const attempt = await callTranscreate(
-      { ...toLlmConfig(settings), timeoutMs: CUSTOM_TIMEOUT_MS },
+      { ...config, timeoutMs: CUSTOM_TIMEOUT_MS },
       input,
     );
     if (attempt.ok) {
@@ -132,7 +181,7 @@ export async function generateTranscreate(
     }
     notes.push(`Custom API failed: ${errorText(attempt.error)}`);
   } else if (settings.mode === "custom") {
-    notes.push("Custom API mode has no key saved, so the prompt bridge was used instead.");
+    notes.push(translate(locale, "popup.profileMissing"));
   }
 
   const bridge = buildTranscreateBridge(settings, input);
@@ -140,7 +189,7 @@ export async function generateTranscreate(
     kind: "bridge",
     engine: "bridge",
     bridge,
-    reason: notes.at(-1) ?? "No AI engine is configured yet, so this prompt is ready for a web AI.",
+    reason: fallbackReason(settings),
     notes,
   };
 }
@@ -151,6 +200,7 @@ export async function generateVibeCheck(
   input: VibeCheckInput,
 ): Promise<GenerateOutcome<VibeCheckResponse>> {
   const notes: string[] = [];
+  const locale = uiLocale(settings);
 
   const browserAi = getBrowserAiModel(globalThis);
   if (browserAi) {
@@ -160,9 +210,7 @@ export async function generateVibeCheck(
     }
     notes.push(attempt.reason);
   } else {
-    notes.push(
-      "Chrome built-in AI is not available in this browser, so the extension used the next engine.",
-    );
+    notes.push(translate(locale, "engine.browserAi.detail"));
   }
 
   const wantsOllama =
@@ -184,9 +232,10 @@ export async function generateVibeCheck(
     }
   }
 
-  if (settings.apiKey.trim()) {
+  const config = toLlmConfig(settings);
+  if (config.apiKey.trim()) {
     const attempt = await callVibeCheck(
-      { ...toLlmConfig(settings), timeoutMs: CUSTOM_TIMEOUT_MS },
+      { ...config, timeoutMs: CUSTOM_TIMEOUT_MS },
       input,
     );
     if (attempt.ok) {
@@ -194,7 +243,7 @@ export async function generateVibeCheck(
     }
     notes.push(`Custom API failed: ${errorText(attempt.error)}`);
   } else if (settings.mode === "custom") {
-    notes.push("Custom API mode has no key saved, so the prompt bridge was used instead.");
+    notes.push(translate(locale, "popup.profileMissing"));
   }
 
   const bridge = buildVibeBridge(settings, input);
@@ -202,7 +251,7 @@ export async function generateVibeCheck(
     kind: "bridge",
     engine: "bridge",
     bridge,
-    reason: notes.at(-1) ?? "No AI engine is configured yet, so this prompt is ready for a web AI.",
+    reason: translate(locale, "drawer.bridgeFallbackReason"),
     notes,
   };
 }
@@ -223,4 +272,90 @@ export async function getEngineStatus(settings: ExtensionSettings): Promise<Engi
     ollamaModels: listed.ok ? listed.data.models.map((model) => model.name) : [],
     ollamaHint: listed.ok ? undefined : errorText(listed.error),
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Chrome built-in model download                                             */
+/* -------------------------------------------------------------------------- */
+
+let downloadState: BrowserAiDownloadState = { status: "idle", progress: 0 };
+
+interface DownloadMonitor {
+  addEventListener?: (type: string, listener: (event: unknown) => void) => void;
+}
+
+function readProgress(event: unknown): number | undefined {
+  if (typeof event !== "object" || event === null) {
+    return undefined;
+  }
+  const loaded = (event as { loaded?: unknown }).loaded;
+  if (typeof loaded !== "number" || Number.isNaN(loaded)) {
+    return undefined;
+  }
+  return Math.min(1, Math.max(0, loaded));
+}
+
+export function getBrowserAiDownloadState(): BrowserAiDownloadState {
+  return { ...downloadState };
+}
+
+/**
+ * Trigger the on-device model download through the documented
+ * `LanguageModel.create({ monitor })` path. `availability: "downloadable"` means
+ * the first successful `create()` call performs the download, so we create a
+ * session, watch `downloadprogress`, then destroy it to release resources.
+ */
+export function startBrowserAiDownload(): BrowserAiDownloadState {
+  if (downloadState.status === "downloading" || downloadState.status === "done") {
+    return getBrowserAiDownloadState();
+  }
+
+  const api = getBrowserAiModel(globalThis);
+  if (!api) {
+    downloadState = {
+      status: "error",
+      progress: 0,
+      message: "LanguageModel is not available in this browser.",
+    };
+    return getBrowserAiDownloadState();
+  }
+
+  downloadState = { status: "downloading", progress: 0 };
+
+  void (async () => {
+    try {
+      const monitor = (candidate: unknown) => {
+        const downloadMonitor = candidate as DownloadMonitor;
+        downloadMonitor.addEventListener?.("downloadprogress", (event) => {
+          const progress = readProgress(event);
+          if (progress !== undefined) {
+            downloadState = { status: "downloading", progress };
+          }
+        });
+      };
+
+      let session: BrowserAiSession;
+      try {
+        session = await api.create({ monitor });
+      } catch {
+        // Some Chrome builds do not accept a monitor option. The plain create
+        // call still triggers (or awaits) the model download.
+        session = await api.create();
+      }
+      try {
+        await session.destroy?.();
+      } catch {
+        // Releasing the session is best-effort; the download already finished.
+      }
+      downloadState = { status: "done", progress: 1 };
+    } catch (error) {
+      downloadState = {
+        status: "error",
+        progress: 0,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  })();
+
+  return getBrowserAiDownloadState();
 }

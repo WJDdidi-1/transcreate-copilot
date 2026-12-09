@@ -1,4 +1,5 @@
-import type { BrowserAiAvailability, WebAiTargetId } from "@transcreate/core";
+import type { BrowserAiAvailability } from "@transcreate/core";
+import type { WebAiSelectionId } from "./settings";
 
 export type DirectEngineId = "browser-ai" | "ollama" | "custom";
 export type EngineId = DirectEngineId | "bridge";
@@ -7,7 +8,7 @@ export type EngineId = DirectEngineId | "bridge";
 export interface BridgePayload {
   prompt: string;
   url: string;
-  targetId: WebAiTargetId;
+  targetId: WebAiSelectionId;
   targetLabel: string;
   /** False when the provider has no query support or the URL would be too long. */
   includedInQuery: boolean;
@@ -25,7 +26,7 @@ export interface EngineBridge {
   kind: "bridge";
   engine: "bridge";
   bridge: BridgePayload;
-  /** Human-readable last fallback reason. */
+  /** Human-readable last fallback reason, localized to the UI language. */
   reason: string;
   notes: string[];
 }
@@ -39,4 +40,15 @@ export interface EngineStatus {
   ollamaReachable: boolean;
   ollamaModels: string[];
   ollamaHint?: string;
+}
+
+export type BrowserAiDownloadStatus = "idle" | "downloading" | "done" | "error";
+
+/** Progress for the one-click Chrome on-device model download. */
+export interface BrowserAiDownloadState {
+  status: BrowserAiDownloadStatus;
+  /** 0–1 fraction reported by the LanguageModel download monitor. */
+  progress: number;
+  /** Raw failure text, shown as a detail line. */
+  message?: string;
 }

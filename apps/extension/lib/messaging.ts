@@ -8,8 +8,20 @@ import type {
   VibeCheckResponse,
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
-import type { BridgePayload, EngineStatus, GenerateOutcome } from "./engine-contract";
+import type {
+  BridgePayload,
+  BrowserAiDownloadState,
+  EngineStatus,
+  GenerateOutcome,
+} from "./engine-contract";
 import type { ExtensionSettings, PublicSettings } from "./settings";
+
+/** Explicit config for testing one saved profile without saving it first. */
+export interface LlmTestConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
 
 export interface BackgroundError {
   kind: LlmErrorKind | "unsupported" | "unknown";
@@ -32,13 +44,15 @@ export type BackgroundRequest =
   | { type: "settings:get" }
   | { type: "settings:public" }
   | { type: "settings:save"; settings: ExtensionSettings }
-  | { type: "llm:test"; settings: ExtensionSettings }
+  | { type: "llm:test"; config?: LlmTestConfig }
   | { type: "llm:transcreate"; input: TranscreateInput }
   | { type: "llm:vibe"; input: VibeCheckInput }
   | { type: "bridge:transcreate"; input: TranscreateInput }
   | { type: "bridge:vibe"; input: VibeCheckInput }
   | { type: "ollama:models"; baseUrl?: string }
   | { type: "engines:status" }
+  | { type: "browserai:download" }
+  | { type: "browserai:download-status" }
   | { type: "ui:open-settings" };
 
 export interface BackgroundDataMap {
@@ -52,6 +66,8 @@ export interface BackgroundDataMap {
   "bridge:vibe": BridgePayload;
   "ollama:models": OllamaModelsData;
   "engines:status": EngineStatus;
+  "browserai:download": BrowserAiDownloadState;
+  "browserai:download-status": BrowserAiDownloadState;
   "ui:open-settings": null;
 }
 

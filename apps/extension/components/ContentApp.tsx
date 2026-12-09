@@ -9,9 +9,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 import { copyText } from "../lib/clipboard";
 import type { BridgePayload, DirectEngineId } from "../lib/engine-contract";
+import { useI18n, type TFunction } from "../lib/i18n";
 import { insertIntoFocusedEditable, trackFocus } from "../lib/insert";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
-import { DEFAULT_SETTINGS, type PublicSettings } from "../lib/settings";
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, type PublicSettings } from "../lib/settings";
 import { SuperPromptCard } from "./SuperPromptCard";
 
 interface ContentAppProps {
@@ -41,53 +42,49 @@ type Notice = { kind: "success" | "error"; message: string } | null;
 
 const INITIAL_SETTINGS: PublicSettings = {
   mode: DEFAULT_SETTINGS.mode,
-  baseUrl: DEFAULT_SETTINGS.baseUrl,
-  model: DEFAULT_SETTINGS.model,
+  uiLanguage: "en",
+  nativeLang: "en",
+  nativeLangName: "English",
   ollamaBaseUrl: DEFAULT_SETTINGS.ollamaBaseUrl,
   ollamaModel: DEFAULT_SETTINGS.ollamaModel,
   webAiTarget: DEFAULT_SETTINGS.webAiTarget,
-  nativeLang: DEFAULT_SETTINGS.nativeLang,
+  customWebAiName: DEFAULT_SETTINGS.customWebAiName,
+  customWebAiUrl: DEFAULT_SETTINGS.customWebAiUrl,
   personaBio: DEFAULT_SETTINGS.personaBio,
+  defaultTone: DEFAULT_SETTINGS.defaultTone,
+  autoInsert: DEFAULT_SETTINGS.autoInsert,
   hasApiKey: false,
 };
 
-const ENGINE_LABELS: Record<DirectEngineId | "bridge", string> = {
-  "browser-ai": "Chrome built-in AI",
-  ollama: "Ollama",
-  custom: "your API",
-  bridge: "zero-key bridge",
+const ENGINE_KEY: Record<DirectEngineId | "bridge", "browserAi" | "ollama" | "custom" | "bridge"> = {
+  "browser-ai": "browserAi",
+  ollama: "ollama",
+  custom: "custom",
+  bridge: "bridge",
 };
 
-const TONES: { id: TranscreateTone; label: string; hint: string }[] = [
-  { id: "casual", label: "Casual", hint: "自然口语" },
-  { id: "technical", label: "Technical", hint: "硬核技术" },
-  { id: "storytelling", label: "Storytelling", hint: "故事复盘" },
-];
+function engineLabel(t: TFunction, engine: DirectEngineId | "bridge"): string {
+  return t(`engine.label.${ENGINE_KEY[engine]}`);
+}
 
 interface PlatformMode {
   badge: string;
   note: string;
 }
 
-function platformMode(platform: PlatformRule): PlatformMode {
+function platformMode(platform: PlatformRule, t: TFunction): PlatformMode {
   switch (platform.id) {
     case "reddit":
-      return {
-        badge: "Reddit community mode · anti-hard-sell on",
-        note: "9:1 culture · no launch voice",
-      };
+      return { badge: t("platform.reddit.badge"), note: t("platform.reddit.note") };
     case "x":
-      return {
-        badge: "X post mode",
-        note: "hook-first · no threadjacking",
-      };
+      return { badge: t("platform.x.badge"), note: t("platform.x.note") };
     case "producthunt":
-      return {
-        badge: "Product Hunt mode · maker voice",
-        note: "first-comment ready · no launch spam",
-      };
+      return { badge: t("platform.producthunt.badge"), note: t("platform.producthunt.note") };
     default:
-      return { badge: `${platform.name} mode`, note: "community-native writing" };
+      return {
+        badge: t("platform.generic.badge", { platform: platform.name }),
+        note: t("platform.generic.note"),
+      };
   }
 }
 
@@ -119,7 +116,10 @@ function changeSummary(whyItWorks: string): string {
   return `${firstSentence.slice(0, 55).trimEnd()}…`;
 }
 
-type Temperature = { label: string; level: 1 | 2 | 3 };
+type Temperature = {
+  key: "heated" | "warm" | "cool" | "neutral";
+  level: 1 | 2 | 3;
+};
 
 /** Map the model's prose vibe onto the three-step temperature meter. */
 function readTemperature(vibe: string): Temperature {
@@ -129,19 +129,19 @@ function readTemperature(vibe: string): Temperature {
       text,
     )
   ) {
-    return { label: "Heated", level: 3 };
+    return { key: "heated", level: 3 };
   }
   if (
     /(warm|friendly|enthusiastic|excited|supportive|playful|curious|hopeful|generous|kind|joking)/.test(
       text,
     )
   ) {
-    return { label: "Warm", level: 2 };
+    return { key: "warm", level: 2 };
   }
   if (/(cool|neutral|flat|detached|dry|mixed|lukewarm|calm|measured|reserved)/.test(text)) {
-    return { label: "Cool", level: 1 };
+    return { key: "cool", level: 1 };
   }
-  return { label: "Neutral", level: 1 };
+  return { key: "neutral", level: 1 };
 }
 
 /** True for things a click would activate, used to keep the launcher clear. */
@@ -162,7 +162,13 @@ function isInteractiveElement(element: Element | null): boolean {
   );
 }
 
-function TemperatureMeter({ temperature }: { temperature: Temperature }) {
+function TemperatureMeter({
+  temperature,
+  label,
+}: {
+  temperature: Temperature;
+  label: string;
+}) {
   const filled =
     temperature.level === 3
       ? "bg-gradient-to-t from-amber-400 to-rose-400"
@@ -182,13 +188,15 @@ function TemperatureMeter({ temperature }: { temperature: Temperature }) {
         ))}
       </span>
       <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-        {temperature.label}
+        {label}
       </span>
     </span>
   );
 }
 
 export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
+  const { t } = useI18n();
+
   const [settings, setSettings] = useState<PublicSettings>(INITIAL_SETTINGS);
   const [settingsReady, setSettingsReady] = useState(false);
   const [marker, setMarker] = useState<MarkerState | null>(null);
@@ -213,19 +221,40 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const copyTimer = useRef<number | null>(null);
   const noticeTimer = useRef<number | null>(null);
+  const toneTouched = useRef(false);
 
-  const mode = platformMode(platform);
+  const mode = platformMode(platform, t);
 
   const refreshSettings = useCallback(async () => {
     const response = await sendBackground({ type: "settings:public" });
     if (response.ok) {
       setSettings(response.data);
+      if (!toneTouched.current) {
+        setTone(response.data.defaultTone);
+      }
     }
     setSettingsReady(true);
   }, []);
 
   useEffect(() => {
     void refreshSettings();
+  }, [refreshSettings]);
+
+  // The UI language lives in the provider; the content script still needs the
+  // native language, tone, persona, and auto-insert settings. Re-read them when
+  // the popup or settings page writes to storage, so the in-page UI switches
+  // language and defaults without a reload.
+  useEffect(() => {
+    const onChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string,
+    ): void => {
+      if (areaName === "local" && SETTINGS_STORAGE_KEY in changes) {
+        void refreshSettings();
+      }
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
   }, [refreshSettings]);
 
   useEffect(() => {
@@ -449,14 +478,14 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       }
       copyTimer.current = window.setTimeout(() => setCopiedKey(null), 1_600);
     } else {
-      flashNotice("error", "Clipboard is blocked on this page. Select the text and copy manually.");
+      flashNotice("error", t("drawer.notice.clipboardBlocked"));
     }
     return copied;
   }
 
   async function handleInsert(text: string, key: string) {
     if (insertIntoFocusedEditable(text)) {
-      flashNotice("success", "Inserted into the focused field.");
+      flashNotice("success", t("drawer.notice.inserted"));
       setCopiedKey(key);
       if (copyTimer.current !== null) {
         window.clearTimeout(copyTimer.current);
@@ -468,9 +497,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     const copied = await handleCopy(text, key);
     flashNotice(
       copied ? "success" : "error",
-      copied
-        ? "No editable field was focused, so the variant was copied instead."
-        : "No editable field was focused. Copy the variant manually.",
+      copied ? t("drawer.notice.copiedInstead") : t("drawer.notice.noField"),
     );
   }
 
@@ -482,8 +509,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     flashNotice(
       "success",
       payload.includedInQuery
-        ? `Opened ${payload.targetLabel} with the prompt prefilled. The full prompt is also copied.`
-        : `Opened ${payload.targetLabel}. The full prompt is copied — paste it into the chat box.`,
+        ? t("drawer.notice.bridgePrefilled", { target: payload.targetLabel })
+        : t("drawer.notice.bridgeOpened", { target: payload.targetLabel }),
     );
   }
 
@@ -499,7 +526,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       input: {
         foreignText: trimmed,
         targetPlatform: platform.id,
-        nativeLang: settings.nativeLang || "English",
+        nativeLang: settings.nativeLangName || "English",
       },
     });
 
@@ -543,7 +570,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     setVibeState(null);
     window.getSelection()?.removeAllRanges();
     setDrawerOpen(true);
-    flashNotice("success", "Reply angle loaded into the draft. Edit it before posting.");
+    flashNotice("success", t("drawer.notice.replyLoaded"));
     window.setTimeout(() => {
       textareaRef.current?.focus();
       textareaRef.current?.setSelectionRange(reply.length, reply.length);
@@ -553,7 +580,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   function currentInput(sourceText: string): TranscreateInput {
     return {
       sourceText,
-      sourceLang: settings.nativeLang || "English",
+      sourceLang: settings.nativeLangName || "English",
       targetPlatform: platform.id,
       tone,
       personaBio: settings.personaBio || undefined,
@@ -589,6 +616,12 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     if (response.data.kind === "result") {
       setResult(response.data.data);
       setEngine(response.data.engine);
+      if (settings.autoInsert) {
+        const first = response.data.data.variants[0];
+        if (first && insertIntoFocusedEditable(first.text)) {
+          flashNotice("success", t("drawer.notice.inserted"));
+        }
+      }
       window.setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }, 60);
@@ -620,7 +653,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
 
     if (response.ok) {
       setBridge(response.data);
-      setBridgeReason("Assembled locally from the platform rules and the anti-AI blacklist.");
+      setBridgeReason(t("drawer.bridgeReason"));
     } else {
       setError(response.error);
     }
@@ -636,6 +669,12 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
 
   const temperature = vibeState?.data ? readTemperature(vibeState.data.vibe) : null;
 
+  const tones: { id: TranscreateTone; label: string; hint: string }[] = [
+    { id: "casual", label: t("tone.casual"), hint: t("toneHint.casual") },
+    { id: "technical", label: t("tone.technical"), hint: t("toneHint.technical") },
+    { id: "storytelling", label: t("tone.storytelling"), hint: t("toneHint.storytelling") },
+  ];
+
   return (
     <>
       {marker && !vibeState ? (
@@ -647,10 +686,10 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           }}
           style={{ left: marker.x, top: marker.y }}
           className="tc-marker fixed z-[2147483647] flex items-center gap-1.5 rounded-full border border-cyan-200/40 bg-[#080f1c]/95 px-2.5 py-1.5 text-[10.5px] font-semibold text-cyan-50 shadow-[0_10px_30px_-8px_rgba(8,145,178,0.55)] backdrop-blur-md transition hover:border-cyan-100/70 hover:bg-[#0d1a2d]"
-          aria-label={`Read the vibe of the selected ${platform.name} text`}
+          aria-label={t("marker.aria", { platform: platform.name })}
         >
           <span className="text-[11px] leading-none">✨</span>
-          Read the vibe
+          {t("marker.readVibe")}
         </button>
       ) : null}
 
@@ -658,7 +697,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
         <div
           style={vibePanelStyle}
           role="dialog"
-          aria-label="Vibe check result"
+          aria-label={t("vibe.aria")}
           className="tc-rise fixed z-[2147483647] flex max-h-[min(68vh,500px)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#080d17]/97 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <header className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3 py-2.5">
@@ -667,10 +706,10 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 TC
               </span>
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold leading-tight text-white">Vibe check</p>
+                <p className="text-[11px] font-semibold leading-tight text-white">{t("vibe.title")}</p>
                 <p className="truncate text-[9px] text-slate-500">
-                  {platform.name} · {settings.nativeLang}
-                  {vibeState.engine ? ` · ${ENGINE_LABELS[vibeState.engine]}` : ""}
+                  {platform.name} · {settings.nativeLangName}
+                  {vibeState.engine ? ` · ${engineLabel(t, vibeState.engine)}` : ""}
                 </p>
               </div>
             </div>
@@ -680,7 +719,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 setVibeState(null);
                 setMarker(null);
               }}
-              aria-label="Close vibe check"
+              aria-label={t("vibe.close")}
               className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-sm text-slate-500 transition hover:bg-white/10 hover:text-slate-200"
             >
               ×
@@ -702,7 +741,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 role="alert"
                 className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2.5 text-[11px] leading-relaxed text-rose-100"
               >
-                <p className="font-semibold">Vibe check failed</p>
+                <p className="font-semibold">{t("vibe.failed")}</p>
                 <p className="mt-1 opacity-90">{describeError(vibeState.error)}</p>
                 {vibeState.error.details ? (
                   <p className="mt-1 max-h-20 overflow-y-auto break-words opacity-60">
@@ -717,7 +756,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     }}
                     className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/15"
                   >
-                    Retry
+                    {t("common.retry")}
                   </button>
                   <button
                     type="button"
@@ -726,7 +765,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     }}
                     className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
                   >
-                    Settings
+                    {t("common.settings")}
                   </button>
                 </div>
               </div>
@@ -737,7 +776,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 targetId={vibeState.bridge.targetId}
                 targetLabel={vibeState.bridge.targetLabel}
                 includedInQuery={vibeState.bridge.includedInQuery}
-                reason={vibeState.reason ?? "The vibe brief is assembled locally with the community rules."}
+                reason={vibeState.reason ?? t("drawer.bridgeFallbackReason")}
                 copied={copiedKey === "bridge-prompt"}
                 onCopy={() => {
                   void handleCopy(vibeState.bridge!.prompt, "bridge-prompt");
@@ -752,22 +791,25 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <section className="rounded-xl border border-white/[0.08] bg-white/[0.035] px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-cyan-300/80">
-                      Vibe &amp; temperature
+                      {t("vibe.vibeTemperature")}
                     </p>
-                    <TemperatureMeter temperature={temperature} />
+                    <TemperatureMeter
+                      temperature={temperature}
+                      label={t(`vibe.temperature.${temperature.key}`)}
+                    />
                   </div>
                   <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-100">
                     {vibeState.data.vibe}
                   </p>
                   <p className="mt-1.5 border-t border-white/[0.06] pt-1.5 text-[10.5px] leading-relaxed text-slate-400">
-                    <span className="font-medium text-slate-300">Between the lines: </span>
+                    <span className="font-medium text-slate-300">{t("vibe.betweenLines")} </span>
                     {vibeState.data.subtext}
                   </p>
                 </section>
 
                 <section>
                   <p className="px-0.5 text-[8.5px] font-semibold uppercase tracking-[0.16em] text-cyan-300/80">
-                    Slang decoded
+                    {t("vibe.slang")}
                   </p>
                   {vibeState.data.slangAndSubtext.length > 0 ? (
                     <ul className="mt-1.5 space-y-1.5">
@@ -788,7 +830,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     </ul>
                   ) : (
                     <p className="mt-1 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5 text-[10.5px] text-slate-500">
-                      No slang needed decoding in this post.
+                      {t("vibe.noSlang")}
                     </p>
                   )}
                 </section>
@@ -796,9 +838,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <section>
                   <div className="flex items-center justify-between px-0.5">
                     <p className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-cyan-300/80">
-                      Reply angles
+                      {t("vibe.replyAngles")}
                     </p>
-                    <span className="text-[8.5px] text-slate-600">click to use</span>
+                    <span className="text-[8.5px] text-slate-600">{t("vibe.clickToUse")}</span>
                   </div>
                   <ul className="mt-1.5 space-y-1.5">
                     {vibeState.data.replyAngles.map((angle, index) => (
@@ -813,7 +855,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                               {angle.label}
                             </span>
                             <span className="text-[9px] text-slate-600 transition group-hover:text-cyan-300">
-                              use →
+                              {t("vibe.use")}
                             </span>
                           </span>
                           <span className="mt-1 block text-[11.5px] leading-relaxed text-slate-100">
@@ -833,7 +875,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   onClick={() => carryVibeIntoDrawer(vibeState.data!, vibeState.text)}
                   className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[10.5px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-cyan-200"
                 >
-                  Open full drawer with this context →
+                  {t("vibe.openDrawer")}
                 </button>
               </>
             ) : null}
@@ -846,8 +888,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           ref={launcherRef}
           type="button"
           onClick={() => setDrawerOpen(true)}
-          title={`Open TransCreate for ${platform.name} (Alt+Shift+T)`}
-          aria-label={`Open TransCreate for ${platform.name}`}
+          title={t("drawer.launcherTitle", { platform: platform.name })}
+          aria-label={t("drawer.launcherAria", { platform: platform.name })}
           style={{ bottom: 20 + launcherLift }}
           className="group fixed right-5 z-[2147483647] rounded-full p-[1px] transition-[bottom,transform] duration-300 hover:-translate-y-0.5"
         >
@@ -862,7 +904,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
             {composerFocused ? null : (
               <>
                 <span className="text-[11px] font-semibold tracking-tight text-slate-100">
-                  TransCreate
+                  {t("drawer.title")}
                 </span>
                 <kbd className="rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-sans text-[9px] font-medium text-slate-400">
                   ⌥⇧T
@@ -874,7 +916,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       ) : (
         <div
           role="dialog"
-          aria-label={`TransCreate for ${platform.name}`}
+          aria-label={t("drawer.dialogAria", { platform: platform.name })}
           className="tc-glass tc-rise fixed bottom-5 right-5 z-[2147483647] flex max-h-[84vh] w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-white/10 shadow-[0_35px_100px_-18px_rgba(0,0,0,0.9)]"
         >
           <header className="tc-dots border-b border-white/[0.07] px-3.5 pb-2.5 pt-3">
@@ -884,9 +926,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   TC
                 </span>
                 <div>
-                  <p className="text-[12px] font-semibold tracking-tight text-white">TransCreate</p>
+                  <p className="text-[12px] font-semibold tracking-tight text-white">{t("drawer.title")}</p>
                   <p className="text-[9px] uppercase tracking-[0.16em] text-slate-500">
-                    {platform.name} tuned
+                    {t("drawer.tuned", { platform: platform.name })}
                   </p>
                 </div>
               </div>
@@ -896,8 +938,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   onClick={() => {
                     void openSettings();
                   }}
-                  title="Open settings"
-                  aria-label="Open settings"
+                  title={t("drawer.openSettings")}
+                  aria-label={t("drawer.openSettings")}
                   className="grid h-7 w-7 place-items-center rounded-md text-[13px] text-slate-500 transition hover:bg-white/10 hover:text-slate-200"
                 >
                   ⚙
@@ -905,8 +947,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  title="Collapse drawer"
-                  aria-label="Collapse drawer"
+                  title={t("drawer.collapse")}
+                  aria-label={t("drawer.collapse")}
                   className="grid h-7 w-7 place-items-center rounded-md text-[15px] text-slate-500 transition hover:bg-white/10 hover:text-slate-200"
                 >
                   –
@@ -926,7 +968,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
             {!settingsReady ? (
               <div className="flex items-center gap-2 py-6 text-[11px] text-slate-400">
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-600 border-t-cyan-300" />
-                Loading your settings…
+                {t("drawer.loadingSettings")}
               </div>
             ) : (
               <>
@@ -934,14 +976,14 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-cyan-300/80">
-                        Decoded context attached
+                        {t("drawer.contextAttached")}
                       </p>
                       <button
                         type="button"
                         onClick={() => setContext("")}
                         className="text-[9px] font-medium text-slate-500 transition hover:text-slate-300"
                       >
-                        Remove
+                        {t("common.remove")}
                       </button>
                     </div>
                     <p className="tc-scroll mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap text-[10px] leading-relaxed text-slate-400">
@@ -962,9 +1004,11 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       htmlFor="tc-draft"
                       className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-slate-500"
                     >
-                      Your {settings.nativeLang || "native-language"} draft
+                      {t("drawer.draftLabel", { language: settings.nativeLangName })}
                     </label>
-                    <span className="text-[9px] text-slate-600">{draft.length} chars</span>
+                    <span className="text-[9px] text-slate-600">
+                      {t("drawer.chars", { count: draft.length })}
+                    </span>
                   </div>
                   <textarea
                     id="tc-draft"
@@ -978,30 +1022,36 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                         void generate();
                       }
                     }}
-                    placeholder={`Paste what you want to say in ${settings.nativeLang || "your language"}. We keep the intent and rebuild the delivery for ${platform.name}.`}
+                    placeholder={t("drawer.placeholder", {
+                      language: settings.nativeLangName,
+                      platform: platform.name,
+                    })}
                     className="tc-scroll w-full resize-y rounded-xl border border-white/10 bg-ink-900/80 px-3 py-2.5 text-[12px] leading-relaxed text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/10"
                   />
 
                   <div>
                     <div className="mb-1 flex items-center justify-between">
                       <p className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                        Tone
+                        {t("drawer.tone")}
                       </p>
-                      <span className="text-[8.5px] text-slate-600">smooth segmented switch</span>
+                      <span className="text-[8.5px] text-slate-600">{t("drawer.toneHint")}</span>
                     </div>
                     <div
                       role="group"
-                      aria-label="Tone"
+                      aria-label={t("drawer.tone")}
                       className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/20 p-1"
                     >
-                      {TONES.map((option) => {
+                      {tones.map((option) => {
                         const active = tone === option.id;
                         return (
                           <button
                             key={option.id}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => setTone(option.id)}
+                            onClick={() => {
+                              toneTouched.current = true;
+                              setTone(option.id);
+                            }}
                             className={`rounded-lg px-1.5 py-1.5 text-center transition-all duration-300 ${
                               active
                                 ? "bg-gradient-to-b from-white/[0.14] to-white/[0.06] text-white shadow-[0_4px_16px_-4px_rgba(34,211,238,0.35)] ring-1 ring-cyan-300/30"
@@ -1032,7 +1082,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     {generating ? (
                       <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" />
                     ) : null}
-                    {generating ? `Transcreating for ${platform.name}…` : "Generate 3 variants"}
+                    {generating
+                      ? t("drawer.generating", { platform: platform.name })
+                      : t("drawer.generate")}
                   </button>
                   <button
                     type="button"
@@ -1042,11 +1094,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     disabled={generating || !draft.trim()}
                     className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2 text-[10.5px] font-medium text-slate-300 transition hover:bg-white/[0.07] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Build zero-key super prompt
+                    {t("drawer.buildSuperPrompt")}
                   </button>
-                  <p className="text-center text-[9px] text-slate-600">
-                    ⌘/Ctrl + Enter to generate · ⌥⇧T to toggle
-                  </p>
+                  <p className="text-center text-[9px] text-slate-600">{t("drawer.shortcutHint")}</p>
                 </form>
 
                 {bridge ? (
@@ -1072,7 +1122,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     role="alert"
                     className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2.5 text-[11px] leading-relaxed text-rose-100"
                   >
-                    <p className="font-semibold">Transcreation failed</p>
+                    <p className="font-semibold">{t("error.transcreateFailed")}</p>
                     <p className="mt-1 opacity-90">{describeError(error)}</p>
                     {error.details ? (
                       <p className="mt-1 max-h-24 overflow-y-auto break-words text-[10px] opacity-60">
@@ -1088,7 +1138,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                         disabled={!draft.trim()}
                         className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/15 disabled:opacity-40"
                       >
-                        Retry
+                        {t("common.retry")}
                       </button>
                       <button
                         type="button"
@@ -1097,7 +1147,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                         }}
                         className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
                       >
-                        Settings
+                        {t("common.settings")}
                       </button>
                     </div>
                   </div>
@@ -1107,7 +1157,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3">
                     <div className="flex items-center gap-2 text-[10.5px] text-slate-400">
                       <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-600 border-t-cyan-300" />
-                      Reading {platform.name} culture and rewriting three angles…
+                      {t("drawer.generatingTitle", { platform: platform.name })}
                     </div>
                     <div className="h-2.5 w-full animate-pulse rounded bg-white/10" />
                     <div className="h-2.5 w-11/12 animate-pulse rounded bg-white/5" />
@@ -1119,11 +1169,11 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   <div ref={resultsRef} className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <p className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                        3 variants
+                        {t("drawer.variants")}
                       </p>
                       <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[8.5px] text-slate-400">
                         {platform.name}
-                        {engine ? ` · ${ENGINE_LABELS[engine]}` : ""}
+                        {engine ? ` · ${engineLabel(t, engine)}` : ""}
                       </span>
                     </div>
 
@@ -1132,7 +1182,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       const warning =
                         result.culturalWarnings[index] ??
                         result.culturalWarnings[0] ??
-                        "No specific cultural landmine detected for this angle.";
+                        t("drawer.noWarning");
                       return (
                         <article
                           key={`${variant.label}-${index}`}
@@ -1144,12 +1194,12 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                                 {variant.label}
                               </span>
                               <span className="ml-1.5 text-[8.5px] text-slate-600">
-                                angle {index + 1}
+                                {t("drawer.angle", { index: index + 1 })}
                               </span>
                             </div>
                             <div className="max-w-[150px] text-right">
                               <p className="text-[7.5px] font-semibold uppercase tracking-[0.14em] text-emerald-300/60">
-                                What changed
+                                {t("drawer.whatChanged")}
                               </p>
                               <p
                                 title={variant.whyItWorks}
@@ -1163,11 +1213,13 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                             {variant.text}
                           </p>
                           <p className="px-3 pb-2.5 text-[9.5px] leading-relaxed text-slate-500">
-                            <span className="font-medium text-slate-400">Why it works: </span>
+                            <span className="font-medium text-slate-400">{t("drawer.whyItWorks")} </span>
                             {variant.whyItWorks}
                           </p>
                           <div className="mx-3 mb-2.5 rounded-lg border border-amber-300/20 bg-amber-300/[0.07] px-2.5 py-1.5 text-[9.5px] leading-relaxed text-amber-100/85">
-                            <span className="font-semibold text-amber-300/90">⚠ Cultural watch: </span>
+                            <span className="font-semibold text-amber-300/90">
+                              {t("drawer.culturalWatch")}
+                            </span>
                             {warning}
                           </div>
                           <div className="grid grid-cols-2 border-t border-white/[0.06]">
@@ -1178,7 +1230,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                               }}
                               className="border-r border-white/[0.06] py-2 text-[10px] font-semibold text-slate-300 transition hover:bg-white/[0.05] hover:text-cyan-200"
                             >
-                              {copiedKey === key ? "✓ Copied" : "Copy"}
+                              {copiedKey === key
+                                ? `✓ ${t("common.copied")}`
+                                : t("common.copy")}
                             </button>
                             <button
                               type="button"
@@ -1187,7 +1241,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                               }}
                               className="py-2 text-[10px] font-semibold text-slate-300 transition hover:bg-white/[0.05] hover:text-emerald-200"
                             >
-                              {copiedKey === `${key}-insert` ? "✓ Inserted" : "Insert"}
+                              {copiedKey === `${key}-insert`
+                                ? `✓ ${t("common.inserted")}`
+                                : t("common.insert")}
                             </button>
                           </div>
                         </article>
@@ -1197,7 +1253,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     {result.culturalWarnings.length > 3 ? (
                       <section className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5">
                         <p className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-amber-300/90">
-                          More cultural warnings
+                          {t("drawer.moreWarnings")}
                         </p>
                         <ul className="mt-1.5 space-y-1">
                           {result.culturalWarnings.slice(3).map((warning, index) => (
@@ -1214,7 +1270,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
 
                     <section className="rounded-xl border border-rose-400/20 bg-rose-400/[0.05] px-3 py-2.5">
                       <p className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-rose-300/90">
-                        Blocked / replaced AI clichés
+                        {t("drawer.cliches")}
                       </p>
                       {result.detectedAiCliches.length > 0 ? (
                         <ul className="mt-1.5 space-y-1.5">
@@ -1231,9 +1287,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-1 text-[10px] text-rose-100/60">
-                          No AI clichés detected in this draft.
-                        </p>
+                        <p className="mt-1 text-[10px] text-rose-100/60">{t("drawer.noCliches")}</p>
                       )}
                     </section>
                   </div>
@@ -1256,12 +1310,12 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           </div>
 
           <footer className="flex items-center justify-between border-t border-white/[0.07] bg-black/20 px-3.5 py-2 text-[8.5px] text-slate-600">
-            <span>Zero-key first · key optional</span>
+            <span>{t("drawer.footerZeroKey")}</span>
             <span className="flex items-center gap-1">
               <kbd className="rounded border border-white/10 bg-white/[0.05] px-1 py-0.5 font-sans text-[8.5px] text-slate-400">
                 ⌥⇧T
               </kbd>
-              toggle
+              {t("drawer.footerToggle")}
             </span>
           </footer>
         </div>

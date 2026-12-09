@@ -1,7 +1,7 @@
-import type { WebAiTargetId } from "@transcreate/core";
+import type { WebAiSelectionId } from "../lib/settings";
 
 interface WebAiIconProps {
-  id: WebAiTargetId;
+  id: WebAiSelectionId;
   size?: "sm" | "md";
   className?: string;
 }
@@ -68,6 +68,20 @@ export function WebAiIcon({ id, size = "md", className }: WebAiIconProps) {
               d="M17.4 9.2 21 7.1c.4-.2.8.2.6.6l-1.6 3.5.5 2.2-2.4-1.2-1.6-1.5.9-1.5Z"
             />
             <circle cx="9.1" cy="12.6" r=".8" fill="#0b1220" />
+          </svg>
+        </span>
+      );
+    case "custom":
+      return (
+        <span className={`${base} bg-gradient-to-br from-slate-500 to-slate-700 text-white`}>
+          <svg viewBox="0 0 24 24" className={glyph} aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              d="M12 5.5v13M5.5 12h13"
+            />
           </svg>
         </span>
       );

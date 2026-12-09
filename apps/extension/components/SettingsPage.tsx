@@ -1,18 +1,29 @@
 import {
-  WEB_AI_TARGETS,
-  type ConnectionTestResult,
+  LANGUAGES,
+  UI_LANGUAGES,
+  detectLanguage,
+  languageNativeName,
+  platformRules,
   type OllamaModel,
+  type TranscreateTone,
 } from "@transcreate/core";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { browser } from "wxt/browser";
-import type { EngineStatus } from "../lib/engine-contract";
+import type { BrowserAiDownloadState, EngineStatus } from "../lib/engine-contract";
+import { systemLanguageTag, useI18n } from "../lib/i18n";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
 import {
+  DEFAULT_PROFILE,
   DEFAULT_SETTINGS,
+  activeProfile,
+  hasConfiguredKey,
   loadSettings,
+  newProfileId,
   type EngineMode,
   type ExtensionSettings,
 } from "../lib/settings";
+import { LanguageSelect } from "./LanguageSelect";
+import { WebAiPicker } from "./WebAiPicker";
 
 interface SettingsPageProps {
   variant: "popup" | "options";
@@ -24,26 +35,28 @@ interface Feedback {
   detail?: string;
 }
 
+interface ProfileDraft {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15";
 
-const MODES: { id: EngineMode; title: string; detail: string }[] = [
-  {
-    id: "zero",
-    title: "No API (default)",
-    detail: "Chrome built-in AI on-device, then a copy/open web-AI bridge. No key, no account.",
-  },
-  {
-    id: "ollama",
-    title: "Local Ollama",
-    detail: "Scan installed models on this computer. Runs locally and needs no key.",
-  },
-  {
-    id: "custom",
-    title: "Custom API key",
-    detail: "Any OpenAI-compatible endpoint with your own key (BYOK).",
-  },
-];
+const labelClass =
+  "mb-1.5 block text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400";
+
+const cardClass = "rounded-2xl border border-white/10 bg-white/[0.03] p-4 shadow-2xl shadow-black/30";
+
+const TONES: TranscreateTone[] = ["casual", "technical", "storytelling"];
+
+function feedbackText(error: BackgroundError): string {
+  const detail = error.details?.trim();
+  return detail ? `${describeError(error)} — ${detail}` : describeError(error);
+}
 
 function Field({
   label,
@@ -58,72 +71,120 @@ function Field({
 }) {
   return (
     <div>
-      <label
-        htmlFor={htmlFor}
-        className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400"
-      >
+      <label htmlFor={htmlFor} className={labelClass}>
         {label}
       </label>
       {children}
-      {hint ? <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">{hint}</p> : null}
     </div>
   );
 }
 
-function feedbackText(error: BackgroundError): string {
-  const detail = error.details?.trim();
-  return detail ? `${describeError(error)} — ${detail}` : describeError(error);
-}
-
-function browserAiBadge(status: EngineStatus | null): { text: string; tone: string } {
-  if (!status) {
-    return { text: "Checking…", tone: "border-white/10 bg-white/5 text-slate-400" };
-  }
-  switch (status.browserAi) {
-    case "available":
-      return {
-        text: "Ready on this device",
-        tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
-      };
-    case "downloadable":
-      return {
-        text: "Model not downloaded",
-        tone: "border-amber-400/25 bg-amber-400/10 text-amber-300",
-      };
-    case "downloading":
-      return {
-        text: "Model downloading",
-        tone: "border-amber-400/25 bg-amber-400/10 text-amber-300",
-      };
-    case "unavailable":
-      return {
-        text: "Not available here",
-        tone: "border-slate-400/20 bg-slate-400/10 text-slate-400",
-      };
-    case "unknown":
-      return {
-        text: "Unknown support",
-        tone: "border-slate-400/20 bg-slate-400/10 text-slate-400",
-      };
-  }
+function SectionCard({
+  index,
+  title,
+  hint,
+  children,
+}: {
+  index: number;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cardClass}>
+      <header className="mb-3 flex items-start gap-2.5">
+        <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-cyan-400/25 bg-cyan-400/10 text-[10px] font-bold text-cyan-200">
+          {index}
+        </span>
+        <div>
+          <h2 className="text-[13px] font-semibold tracking-tight text-white">{title}</h2>
+          {hint ? <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-500">{hint}</p> : null}
+        </div>
+      </header>
+      <div className="space-y-3.5">{children}</div>
+    </section>
+  );
 }
 
 export default function SettingsPage({ variant }: SettingsPageProps) {
+  const { t, locale, systemLocale, previewLocale } = useI18n();
+
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
   const [detecting, setDetecting] = useState(false);
+  const [testingProfileId, setTestingProfileId] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModel[]>([]);
+  const [download, setDownload] = useState<BrowserAiDownloadState>({
+    status: "idle",
+    progress: 0,
+  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ProfileDraft>({
+    id: "",
+    name: "",
+    baseUrl: DEFAULT_PROFILE.baseUrl,
+    apiKey: "",
+    model: DEFAULT_PROFILE.model,
+  });
+  const [shortcutFallback, setShortcutFallback] = useState(false);
+  const [shortcutCopied, setShortcutCopied] = useState(false);
+
+  function applyDraft(profile: { id: string; name: string; baseUrl: string; apiKey: string; model: string }) {
+    setDraft(profile);
+    setEditingId(profile.id);
+  }
+
+  function displayProfileName(profile: { id: string; name: string }): string {
+    if (profile.name.trim()) {
+      return profile.name;
+    }
+    return profile.id === DEFAULT_PROFILE.id
+      ? t("settings.profiles.defaultName")
+      : t("settings.profiles.unnamed");
+  }
+
+  /** Fold unsaved profile-form changes into a settings object before saving. */
+  function withDraft(base: ExtensionSettings): ExtensionSettings {
+    const id = editingId ?? base.activeProfileId;
+    if (!id) {
+      return base;
+    }
+    const merged = {
+      id,
+      name: draft.name.trim(),
+      baseUrl: draft.baseUrl.trim() || DEFAULT_PROFILE.baseUrl,
+      apiKey: draft.apiKey.trim(),
+      model: draft.model.trim() || DEFAULT_PROFILE.model,
+    };
+    return {
+      ...base,
+      apiProfiles: base.apiProfiles.map((profile) => (profile.id === id ? merged : profile)),
+    };
+  }
 
   async function refreshStatus() {
-    const response = await sendBackground({ type: "engines:status" });
-    if (response.ok) {
-      setEngineStatus(response.data);
+    const [statusResponse, downloadResponse] = await Promise.all([
+      sendBackground({ type: "engines:status" }),
+      sendBackground({ type: "browserai:download-status" }),
+    ]);
+    if (statusResponse.ok) {
+      setEngineStatus(statusResponse.data);
+      // Auto-discovery: the status probe already lists installed Ollama models,
+      // so seed the picker without forcing another Detect click.
+      if (statusResponse.data.ollamaReachable) {
+        const names = statusResponse.data.ollamaModels;
+        setOllamaModels((current) =>
+          current.length > 0 ? current : names.map((name) => ({ name })),
+        );
+      }
+    }
+    if (downloadResponse.ok) {
+      setDownload(downloadResponse.data);
     }
   }
 
@@ -131,15 +192,20 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     let active = true;
     loadSettings()
       .then((loaded) => {
-        if (active) {
-          setSettings(loaded);
+        if (!active) {
+          return;
+        }
+        setSettings(loaded);
+        const profile = activeProfile(loaded) ?? loaded.apiProfiles[0];
+        if (profile) {
+          applyDraft(profile);
         }
       })
       .catch((error: unknown) => {
         if (active) {
           setFeedback({
             kind: "error",
-            title: "Could not load settings",
+            title: t("error.loadSettings"),
             detail: error instanceof Error ? error.message : String(error),
           });
         }
@@ -155,10 +221,44 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     };
   }, []);
 
+  useEffect(() => {
+    document.title = `${t("app.name")} — ${t("common.settings")}`;
+    document.documentElement.lang = locale;
+  }, [t, locale]);
+
+  // Poll the background download state while the on-device model is fetching.
+  useEffect(() => {
+    if (download.status !== "downloading") {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void (async () => {
+        const response = await sendBackground({ type: "browserai:download-status" });
+        if (!response.ok) {
+          return;
+        }
+        setDownload(response.data);
+        if (response.data.status !== "downloading") {
+          void refreshStatus();
+        }
+      })();
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [download.status]);
+
   function update<K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
     setFeedback(null);
-    setTestResult(null);
+  }
+
+  async function persist(next: ExtensionSettings): Promise<boolean> {
+    const response = await sendBackground({ type: "settings:save", settings: next });
+    if (!response.ok) {
+      setFeedback({ kind: "error", title: t("error.couldNotSave"), detail: feedbackText(response.error) });
+      return false;
+    }
+    setSettings(response.data);
+    return true;
   }
 
   function chooseMode(mode: EngineMode) {
@@ -171,7 +271,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   async function detectOllamaModels(baseUrl: string) {
     setDetecting(true);
     setFeedback(null);
-    setTestResult(null);
 
     const response = await sendBackground({ type: "ollama:models", baseUrl });
     setDetecting(false);
@@ -180,7 +279,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       setOllamaModels([]);
       setFeedback({
         kind: "error",
-        title: "Ollama not detected",
+        title: t("error.ollamaNotDetected"),
         detail: feedbackText(response.error),
       });
       return;
@@ -190,8 +289,8 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     if (response.data.models.length === 0) {
       setFeedback({
         kind: "error",
-        title: "Ollama is running, but no models are installed",
-        detail: "Run `ollama pull llama3.2` (or another model) in a terminal, then detect again.",
+        title: t("error.ollamaNoModels"),
+        detail: t("error.ollamaNoModelsDetail"),
       });
       return;
     }
@@ -205,8 +304,8 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     }
     setFeedback({
       kind: "success",
-      title: `Found ${names.length} local model${names.length === 1 ? "" : "s"}`,
-      detail: "Pick one below. Ollama runs on this computer and needs no API key.",
+      title: t("success.ollamaFound", { count: names.length }),
+      detail: t("success.ollamaFoundDetail"),
     });
     void refreshStatus();
   }
@@ -215,59 +314,220 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     event.preventDefault();
     setSaving(true);
     setFeedback(null);
-    setTestResult(null);
 
-    const response = await sendBackground({ type: "settings:save", settings });
+    const saved = await persist(withDraft(settings));
     setSaving(false);
 
-    if (response.ok) {
-      setSettings(response.data);
-      setFeedback({
-        kind: "success",
-        title: "Settings saved",
-        detail:
-          "Zero-key mode needs no key. If you add one, it lives only in chrome.storage.local and is sent only to your custom endpoint.",
-      });
+    if (saved) {
+      setFeedback({ kind: "success", title: t("success.savedTitle"), detail: t("success.savedDetail") });
       void refreshStatus();
-    } else {
-      setFeedback({ kind: "error", title: "Could not save", detail: feedbackText(response.error) });
     }
   }
 
-  async function handleTest() {
-    setTesting(true);
+  async function startDownload() {
     setFeedback(null);
-    setTestResult(null);
+    const response = await sendBackground({ type: "browserai:download" });
+    if (response.ok) {
+      setDownload(response.data);
+      if (response.data.status === "error") {
+        setFeedback({
+          kind: "error",
+          title: t("settings.builtIn.failed"),
+          detail: response.data.message,
+        });
+      }
+    }
+  }
 
-    const response = await sendBackground({ type: "llm:test", settings });
-    setTesting(false);
+  function saveProfileAsNew() {
+    const profile = {
+      id: newProfileId(),
+      name: draft.name.trim(),
+      baseUrl: draft.baseUrl.trim() || DEFAULT_PROFILE.baseUrl,
+      apiKey: draft.apiKey.trim(),
+      model: draft.model.trim() || DEFAULT_PROFILE.model,
+    };
+    const next: ExtensionSettings = {
+      ...settings,
+      apiProfiles: [...settings.apiProfiles, profile],
+      activeProfileId: profile.id,
+    };
+    applyDraft(profile);
+    void persist(next).then((ok) => {
+      if (ok) {
+        setFeedback({ kind: "success", title: t("success.savedTitle") });
+      }
+    });
+  }
+
+  function saveProfileChanges() {
+    const profile = {
+      id: editingId ?? newProfileId(),
+      name: draft.name.trim(),
+      baseUrl: draft.baseUrl.trim() || DEFAULT_PROFILE.baseUrl,
+      apiKey: draft.apiKey.trim(),
+      model: draft.model.trim() || DEFAULT_PROFILE.model,
+    };
+    const exists = settings.apiProfiles.some((candidate) => candidate.id === profile.id);
+    const profiles = exists
+      ? settings.apiProfiles.map((candidate) => (candidate.id === profile.id ? profile : candidate))
+      : [...settings.apiProfiles, profile];
+    const next: ExtensionSettings = {
+      ...settings,
+      apiProfiles: profiles,
+      activeProfileId: profile.id,
+    };
+    applyDraft(profile);
+    void persist(next).then((ok) => {
+      if (ok) {
+        setFeedback({ kind: "success", title: t("success.savedTitle") });
+      }
+    });
+  }
+
+  function useProfile(profile: ExtensionSettings["apiProfiles"][number]) {
+    const next = { ...settings, activeProfileId: profile.id };
+    applyDraft(profile);
+    void persist(next);
+  }
+
+  function deleteProfile(profile: ExtensionSettings["apiProfiles"][number]) {
+    const remaining = settings.apiProfiles.filter((candidate) => candidate.id !== profile.id);
+    const profiles = remaining.length > 0 ? remaining : [DEFAULT_PROFILE];
+    const activeProfileId =
+      settings.activeProfileId === profile.id ? profiles[0]!.id : settings.activeProfileId;
+    const next = { ...settings, apiProfiles: profiles, activeProfileId };
+    const nextActive = profiles.find((candidate) => candidate.id === activeProfileId) ?? profiles[0]!;
+    applyDraft(nextActive);
+    void persist(next);
+  }
+
+  async function testProfile(candidate?: ExtensionSettings["apiProfiles"][number]) {
+    const profile = candidate ?? activeProfile(settings);
+    if (!profile) {
+      return;
+    }
+    setTestingProfileId(profile.id);
+    setFeedback(null);
+
+    const response = await sendBackground({
+      type: "llm:test",
+      config: {
+        baseUrl: profile.baseUrl,
+        apiKey: profile.apiKey,
+        model: profile.model,
+      },
+    });
+    setTestingProfileId(null);
 
     if (response.ok) {
-      setTestResult(response.data);
       setFeedback({
         kind: "success",
-        title: "Connection works",
-        detail: `${response.data.model} answered in ${response.data.latencyMs} ms: “${response.data.reply}”`,
+        title: t("success.connectionTitle"),
+        detail: t("success.connectionDetail", {
+          model: response.data.model,
+          latency: response.data.latencyMs,
+          reply: response.data.reply,
+        }),
       });
     } else {
       setFeedback({
         kind: "error",
-        title: "Connection failed",
+        title: t("error.connectionFailed"),
         detail: feedbackText(response.error),
       });
     }
   }
 
-  const configured = settings.apiKey.trim().length > 0;
-  const badge = browserAiBadge(engineStatus);
-  const headerBadge =
+  async function openShortcutSettings() {
+    setShortcutFallback(false);
+    try {
+      await browser.tabs.create({ url: "chrome://extensions/shortcuts" });
+    } catch {
+      setShortcutFallback(true);
+    }
+  }
+
+  async function copyShortcutUrl() {
+    try {
+      await navigator.clipboard.writeText(t("settings.shortcutsUrl"));
+      setShortcutCopied(true);
+      window.setTimeout(() => setShortcutCopied(false), 1_800);
+    } catch {
+      setShortcutFallback(true);
+    }
+  }
+
+  function browserAiBadgeText(status: EngineStatus | null): string {
+    if (!status) {
+      return t("status.checking");
+    }
+    switch (status.browserAi) {
+      case "available":
+        return t("status.available");
+      case "downloadable":
+        return t("status.downloadable");
+      case "downloading":
+        return t("status.downloading");
+      case "unavailable":
+        return t("status.unavailable");
+      default:
+        return t("status.unknown");
+    }
+  }
+
+  function browserAiBadgeTone(status: EngineStatus | null): string {
+    switch (status?.browserAi) {
+      case "available":
+        return "border-emerald-400/25 bg-emerald-400/10 text-emerald-300";
+      case "downloadable":
+      case "downloading":
+        return "border-amber-400/25 bg-amber-400/10 text-amber-300";
+      case "unavailable":
+        return "border-slate-400/20 bg-slate-400/10 text-slate-400";
+      default:
+        return "border-white/10 bg-white/5 text-slate-400";
+    }
+  }
+
+  const configured = hasConfiguredKey(settings);
+  const modeBadge =
     settings.mode === "custom"
       ? configured
-        ? { text: "Key configured", tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" }
-        : { text: "Key optional", tone: "border-amber-400/25 bg-amber-400/10 text-amber-300", dot: "bg-amber-400" }
+        ? { text: t("settings.headerKeyConfigured"), tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" }
+        : { text: t("settings.headerKeyOptional"), tone: "border-amber-400/25 bg-amber-400/10 text-amber-300", dot: "bg-amber-400" }
       : settings.mode === "ollama"
-        ? { text: "Local · no key", tone: "border-cyan-400/25 bg-cyan-400/10 text-cyan-300", dot: "bg-cyan-400" }
-        : { text: "No key needed", tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" };
+        ? { text: t("settings.headerLocalNoKey"), tone: "border-cyan-400/25 bg-cyan-400/10 text-cyan-300", dot: "bg-cyan-400" }
+        : { text: t("settings.headerNoKeyNeeded"), tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" };
+
+  const systemLabel = languageNativeName(detectLanguage(systemLanguageTag()));
+  const systemUiLabel = UI_LANGUAGES.find((language) => language.code === systemLocale)?.nativeName ?? "English";
+
+  const nativeOptions = [
+    {
+      value: "auto",
+      nativeName: t("language.auto"),
+      hint: t("language.systemHint", { language: systemLabel }),
+    },
+    ...LANGUAGES.map((language) => ({
+      value: language.code,
+      nativeName: language.nativeName,
+      englishName: language.englishName,
+    })),
+  ];
+
+  const uiOptions = [
+    {
+      value: "auto",
+      nativeName: t("language.auto"),
+      hint: t("language.systemHint", { language: systemUiLabel }),
+    },
+    ...UI_LANGUAGES.map((language) => ({
+      value: language.code,
+      nativeName: language.nativeName,
+      englishName: language.englishName,
+    })),
+  ];
 
   if (loading) {
     return (
@@ -275,12 +535,12 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
         className={
           variant === "popup"
             ? "grid w-[400px] place-items-center p-10 text-sm text-slate-400"
-            : "grid min-h-screen place-items-center text-sm text-slate-400"
+            : "grid min-h-screen place-items-center bg-ink-950 text-sm text-slate-400"
         }
       >
         <span className="flex items-center gap-2">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-600 border-t-cyan-300" />
-          Loading settings…
+          {t("common.loading")}
         </span>
       </div>
     );
@@ -289,29 +549,25 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   return (
     <div
       className={
-        variant === "popup"
-          ? "w-[400px] bg-ink-950"
-          : "min-h-screen w-full bg-ink-950 text-slate-100"
+        variant === "popup" ? "w-[400px] bg-ink-950" : "min-h-screen w-full bg-ink-950 text-slate-100"
       }
     >
-      <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-2xl px-6 py-10"}>
+      <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-3xl px-6 py-10"}>
         <header className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-[13px] font-black tracking-tight text-ink-950 shadow-lg shadow-cyan-500/20">
               TC
             </div>
             <div>
-              <h1 className="text-[15px] font-semibold tracking-tight text-white">
-                TransCreate Copilot
-              </h1>
-              <p className="text-[11px] text-slate-400">Write like a native — no key required.</p>
+              <h1 className="text-[15px] font-semibold tracking-tight text-white">{t("app.name")}</h1>
+              <p className="text-[11px] text-slate-400">{t("settings.subtitle")}</p>
             </div>
           </div>
           <span
-            className={`mt-0.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${headerBadge.tone}`}
+            className={`mt-0.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${modeBadge.tone}`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${headerBadge.dot}`} />
-            {headerBadge.text}
+            <span className={`h-1.5 w-1.5 rounded-full ${modeBadge.dot}`} />
+            {modeBadge.text}
           </span>
         </header>
 
@@ -319,57 +575,101 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           onSubmit={(event) => {
             void handleSave(event);
           }}
-          className="mt-5 space-y-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 shadow-2xl shadow-black/40"
+          className="mt-5 space-y-4"
         >
-          <fieldset>
-            <legend className="mb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
-              Generation mode
-            </legend>
-            <div role="radiogroup" aria-label="Generation mode" className="grid gap-2">
-              {MODES.map((mode) => {
-                const active = settings.mode === mode.id;
-                return (
-                  <label
-                    key={mode.id}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 transition ${
-                      active
-                        ? "border-cyan-400/40 bg-cyan-400/[0.07]"
-                        : "border-white/10 bg-white/[0.02] hover:border-white/20"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="mode"
-                      value={mode.id}
-                      checked={active}
-                      onChange={() => chooseMode(mode.id)}
-                      className="mt-1 h-3.5 w-3.5 accent-cyan-400"
-                    />
-                    <span>
-                      <span className="block text-[12px] font-semibold text-slate-100">
-                        {mode.title}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
-                        {mode.detail}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <SectionCard
+            index={1}
+            title={t("settings.sectionLanguage")}
+            hint={t("settings.sectionLanguageHint")}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <span className={labelClass}>{t("settings.uiLanguage")}</span>
+                <LanguageSelect
+                  value={settings.uiLanguage}
+                  options={uiOptions}
+                  ariaLabel={t("settings.uiLanguage")}
+                  searchPlaceholder={t("language.search")}
+                  emptyLabel={t("language.noResults")}
+                  tone="dark"
+                  onChange={(value) => {
+                    const preference = value as ExtensionSettings["uiLanguage"];
+                    update("uiLanguage", preference);
+                    previewLocale(preference);
+                  }}
+                />
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.uiLanguageHint")}
+                </p>
+              </div>
 
-          {settings.mode === "zero" ? (
+              <div>
+                <span className={labelClass}>{t("settings.nativeLanguage")}</span>
+                <LanguageSelect
+                  value={settings.nativeLang}
+                  options={nativeOptions}
+                  ariaLabel={t("settings.nativeLanguage")}
+                  searchPlaceholder={t("language.search")}
+                  emptyLabel={t("language.noResults")}
+                  tone="dark"
+                  onChange={(value) => update("nativeLang", value as ExtensionSettings["nativeLang"])}
+                />
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.nativeLanguageHint")}
+                </p>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            index={2}
+            title={t("settings.sectionEngines")}
+            hint={t("settings.sectionEnginesHint")}
+          >
+            <fieldset>
+              <legend className={labelClass}>{t("settings.modeLegend")}</legend>
+              <div role="radiogroup" aria-label={t("settings.modeLegend")} className="grid gap-2 sm:grid-cols-3">
+                {(["zero", "ollama", "custom"] as const).map((mode) => {
+                  const active = settings.mode === mode;
+                  return (
+                    <label
+                      key={mode}
+                      className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2.5 transition ${
+                        active
+                          ? "border-cyan-400/40 bg-cyan-400/[0.07]"
+                          : "border-white/10 bg-white/[0.02] hover:border-white/20"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="mode"
+                        value={mode}
+                        checked={active}
+                        onChange={() => chooseMode(mode)}
+                        className="mt-1 h-3.5 w-3.5 accent-cyan-400"
+                      />
+                      <span>
+                        <span className="block text-[12px] font-semibold text-slate-100">
+                          {t(`mode.${mode}.title`)}
+                        </span>
+                        <span className="mt-0.5 block text-[10.5px] leading-relaxed text-slate-500">
+                          {t(`mode.${mode}.detail`)}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
             <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[12px] font-semibold text-slate-200">
-                    Chrome built-in AI + web-AI bridge
+                    {t("settings.zero.title")}
                   </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                    TransCreate first tries Chrome&apos;s on-device model. If it is unavailable, it
-                    assembles a complete transcreation brief and either copies it or opens the web AI
-                    you choose below. No key, account, or TransCreate server.
+                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                    {t("settings.zero.detail")}
                   </p>
                 </div>
                 <button
@@ -379,13 +679,14 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                   }}
                   className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
                 >
-                  Recheck
+                  {t("settings.zero.recheck")}
                 </button>
               </div>
+
               <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${badge.tone}`}>
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${browserAiBadgeTone(engineStatus)}`}>
                   <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  Built-in AI: {badge.text}
+                  {t("settings.zero.builtIn", { status: browserAiBadgeText(engineStatus) })}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${
@@ -394,34 +695,108 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                       : "border-white/10 bg-white/5 text-slate-400"
                   }`}
                 >
-                  Ollama:{" "}
-                  {engineStatus?.ollamaReachable
-                    ? `detected (${engineStatus.ollamaModels.length} models)`
-                    : "not detected"}
+                  {t("settings.zero.ollama", {
+                    status: engineStatus?.ollamaReachable
+                      ? t("settings.zero.ollamaDetected", {
+                          count: engineStatus.ollamaModels.length,
+                        })
+                      : t("settings.zero.ollamaNotDetected"),
+                  })}
                 </span>
               </div>
-              <p className="text-[10.5px] leading-relaxed text-slate-500">
-                {engineStatus?.browserAiMessage ??
-                  "Chrome built-in AI needs Chrome with the LanguageModel API enabled and the on-device model downloaded."}
-              </p>
-            </section>
-          ) : null}
 
-          {settings.mode === "ollama" ? (
-            <section className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
               <div>
-                <p className="text-[12px] font-semibold text-slate-200">Local Ollama (no key)</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  Start Ollama with <code className="rounded bg-black/30 px-1 py-0.5 font-mono text-[10px]">ollama serve</code>,
-                  pull at least one model, then detect it. The extension reuses the OpenAI-compatible
-                  path, so nothing leaves your machine.
+                <p className={`${labelClass} mb-2`}>{t("settings.webAi")}</p>
+                <WebAiPicker
+                  value={settings.webAiTarget}
+                  customName={settings.customWebAiName}
+                  customUrl={settings.customWebAiUrl}
+                  onChangeTarget={(value) => update("webAiTarget", value)}
+                  onChangeCustomName={(value) => update("customWebAiName", value)}
+                  onChangeCustomUrl={(value) => update("customWebAiUrl", value)}
+                  tone="dark"
+                />
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.webAiHint")}
+                </p>
+              </div>
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[12px] font-semibold text-slate-200">
+                    {t("settings.builtIn.title")}
+                  </p>
+                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                    {t("settings.builtIn.detail")}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${browserAiBadgeTone(engineStatus)}`}
+                >
+                  {browserAiBadgeText(engineStatus)}
+                </span>
+              </div>
+
+              {download.status === "downloading" ? (
+                <div className="space-y-1.5">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-emerald-400 transition-all duration-500"
+                      style={{ width: `${Math.round(download.progress * 100)}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    {t("settings.builtIn.downloading", {
+                      percent: Math.round(download.progress * 100),
+                    })}
+                  </p>
+                </div>
+              ) : null}
+
+              {download.status === "done" || engineStatus?.browserAi === "available" ? (
+                <p className="text-[10.5px] text-emerald-300">{t("settings.builtIn.ready")}</p>
+              ) : null}
+              {download.status === "error" ? (
+                <p className="text-[10.5px] leading-relaxed text-rose-300">
+                  {t("settings.builtIn.failed")}
+                  {download.message ? ` ${download.message}` : ""}
+                </p>
+              ) : null}
+              {engineStatus?.browserAi === "unavailable" ? (
+                <p className="text-[10.5px] text-slate-500">{t("settings.builtIn.unavailable")}</p>
+              ) : null}
+
+              {engineStatus?.browserAi === "downloadable" ||
+              (engineStatus?.browserAi === "unknown" && download.status === "idle") ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void startDownload();
+                  }}
+                  disabled={download.status === "downloading"}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                >
+                  {t("settings.builtIn.startDownload")}
+                </button>
+              ) : null}
+            </section>
+
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+              <div>
+                <p className="text-[12px] font-semibold text-slate-200">
+                  {t("settings.ollama.title")}
+                </p>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.ollama.detail")}
                 </p>
               </div>
 
               <Field
-                label="Ollama base URL"
+                label={t("settings.ollama.baseUrl")}
                 htmlFor="ollamaBaseUrl"
-                hint="Usually http://localhost:11434/v1. No API key is needed."
+                hint={t("settings.ollama.baseUrlHint")}
               >
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <input
@@ -446,18 +821,18 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                     {detecting ? (
                       <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />
                     ) : null}
-                    {detecting ? "Scanning…" : "Detect models"}
+                    {detecting ? t("common.detecting") : t("common.detect")}
                   </button>
                 </div>
               </Field>
 
               <Field
-                label="Local model"
+                label={t("settings.ollama.model")}
                 htmlFor="ollamaModel"
                 hint={
                   ollamaModels.length > 0
-                    ? "Detected models on this machine. Pick one to use for generation."
-                    : "Detect models to list them, or type an installed model name such as llama3.2:latest."
+                    ? t("settings.ollama.modelDetectedHint")
+                    : t("settings.ollama.modelEmptyHint")
                 }
               >
                 {ollamaModels.length > 0 ? (
@@ -468,10 +843,12 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                     value={settings.ollamaModel}
                     onChange={(event) => update("ollamaModel", event.target.value)}
                   >
-                    <option value="">Choose a detected model…</option>
+                    <option value="">{t("settings.ollama.modelChoose")}</option>
                     {settings.ollamaModel &&
                     !ollamaModels.some((model) => model.name === settings.ollamaModel) ? (
-                      <option value={settings.ollamaModel}>{settings.ollamaModel} (saved)</option>
+                      <option value={settings.ollamaModel}>
+                        {t("settings.ollama.modelSaved", { model: settings.ollamaModel })}
+                      </option>
                     ) : null}
                     {ollamaModels.map((model) => (
                       <option key={model.name} value={model.name}>
@@ -493,150 +870,347 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                   />
                 )}
               </Field>
-
-              {engineStatus?.ollamaHint ? (
-                <p className="text-[10.5px] leading-relaxed text-amber-300/80">
-                  {engineStatus.ollamaHint}
-                </p>
-              ) : null}
             </section>
-          ) : null}
 
-          {settings.mode === "custom" ? (
-            <section className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
               <div>
-                <p className="text-[12px] font-semibold text-slate-200">Custom API key (BYOK)</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                  These saved values are kept when you switch modes. If you leave the key empty, the
-                  drawer falls back to the key-free bridge instead of blocking.
+                <p className="text-[12px] font-semibold text-slate-200">
+                  {t("settings.custom.title")}
+                </p>
+                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.custom.detail")}
                 </p>
               </div>
 
+              {settings.apiProfiles.length === 0 ? (
+                <p className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10.5px] text-slate-500">
+                  {t("settings.profiles.empty")}
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {settings.apiProfiles.map((profile) => {
+                    const active = profile.id === settings.activeProfileId;
+                    return (
+                      <li
+                        key={profile.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition ${
+                          active
+                            ? "border-emerald-400/30 bg-emerald-400/[0.06]"
+                            : "border-white/10 bg-white/[0.02]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => useProfile(profile)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-[11.5px] font-semibold text-slate-100">
+                              {displayProfileName(profile)}
+                            </span>
+                            {active ? (
+                              <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[8.5px] font-medium text-emerald-300">
+                                {t("common.active")}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+                            {profile.model || DEFAULT_PROFILE.model} · {profile.baseUrl || DEFAULT_PROFILE.baseUrl}
+                          </span>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {active ? null : (
+                            <button
+                              type="button"
+                              onClick={() => useProfile(profile)}
+                              className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10"
+                            >
+                              {t("common.use")}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void testProfile(profile);
+                            }}
+                            disabled={testingProfileId !== null}
+                            className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+                          >
+                            {testingProfileId === profile.id ? "…" : t("common.test")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteProfile(profile)}
+                            className="rounded-lg border border-rose-400/20 px-1.5 py-1 text-[9.5px] text-rose-300 transition hover:bg-rose-400/10"
+                          >
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("settings.profiles.name")} htmlFor="profileName">
+                  <input
+                    id="profileName"
+                    name="profileName"
+                    type="text"
+                    autoComplete="off"
+                    className={inputClass}
+                    placeholder={t("settings.profiles.namePlaceholder")}
+                    value={draft.name}
+                    onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                  />
+                </Field>
+
+                <Field label={t("settings.profiles.model")} htmlFor="profileModel">
+                  <input
+                    id="profileModel"
+                    name="profileModel"
+                    type="text"
+                    spellCheck={false}
+                    autoComplete="off"
+                    className={inputClass}
+                    placeholder={t("settings.profiles.modelPlaceholder")}
+                    value={draft.model}
+                    onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
+                  />
+                </Field>
+              </div>
+
               <Field
-                label="API Base URL"
-                htmlFor="baseUrl"
-                hint="Any OpenAI-compatible endpoint. The extension appends /chat/completions."
+                label={t("settings.profiles.baseUrl")}
+                htmlFor="profileBaseUrl"
+                hint={t("settings.profiles.baseUrlHint")}
               >
                 <input
-                  id="baseUrl"
-                  name="baseUrl"
+                  id="profileBaseUrl"
+                  name="profileBaseUrl"
                   type="url"
                   spellCheck={false}
                   autoComplete="off"
                   className={inputClass}
-                  placeholder="https://api.openai.com/v1"
-                  value={settings.baseUrl}
-                  onChange={(event) => update("baseUrl", event.target.value)}
+                  placeholder={DEFAULT_PROFILE.baseUrl}
+                  value={draft.baseUrl}
+                  onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
                 />
               </Field>
 
               <Field
-                label="API Key"
-                htmlFor="apiKey"
-                hint="Stored only in chrome.storage.local and sent only to the endpoint above, through the background worker."
+                label={t("settings.profiles.apiKey")}
+                htmlFor="profileApiKey"
+                hint={t("settings.profiles.apiKeyHint")}
               >
                 <div className="relative">
                   <input
-                    id="apiKey"
-                    name="apiKey"
+                    id="profileApiKey"
+                    name="profileApiKey"
                     type={showKey ? "text" : "password"}
                     spellCheck={false}
                     autoComplete="off"
                     className={`${inputClass} pr-16 font-mono`}
                     placeholder="sk-…"
-                    value={settings.apiKey}
-                    onChange={(event) => update("apiKey", event.target.value)}
+                    value={draft.apiKey}
+                    onChange={(event) => setDraft((current) => ({ ...current, apiKey: event.target.value }))}
                   />
                   <button
                     type="button"
                     onClick={() => setShowKey((visible) => !visible)}
-                    className="absolute inset-y-0 right-0 rounded-r-xl px-3 text-[11px] font-medium text-slate-400 transition hover:text-cyan-300"
-                    aria-label={showKey ? "Hide API key" : "Show API key"}
+                    className="absolute inset-y-0 right-0 rounded-r-xl px-3 text-[10.5px] font-medium text-slate-400 transition hover:text-cyan-300"
+                    aria-label={showKey ? t("popup.hideKey") : t("popup.showKey")}
                   >
-                    {showKey ? "Hide" : "Show"}
+                    {showKey ? t("common.hide") : t("common.show")}
                   </button>
                 </div>
               </Field>
 
-              <Field label="Model Name" htmlFor="model">
-                <input
-                  id="model"
-                  name="model"
-                  type="text"
-                  spellCheck={false}
-                  autoComplete="off"
-                  className={inputClass}
-                  placeholder="gpt-4o-mini"
-                  value={settings.model}
-                  onChange={(event) => update("model", event.target.value)}
-                />
-              </Field>
+              <p className="text-[10px] text-slate-500">
+                {editingId
+                  ? t("settings.profiles.editHint", {
+                      name: displayProfileName({ id: editingId, name: draft.name }),
+                    })
+                  : t("settings.profiles.newHint")}
+              </p>
 
-              <button
-                type="button"
-                onClick={() => {
-                  void handleTest();
-                }}
-                disabled={saving || testing || !configured}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {testing ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-500 border-t-cyan-300" />
-                ) : null}
-                {testing ? "Testing…" : "Test connection"}
-              </button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={saveProfileChanges}
+                  className="inline-flex items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-[11.5px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15"
+                >
+                  {t("settings.profiles.saveProfile")}
+                </button>
+                <button
+                  type="button"
+                  onClick={saveProfileAsNew}
+                  className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/[0.08]"
+                >
+                  {t("settings.profiles.saveNew")}
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void testProfile();
+                  }}
+                  disabled={testingProfileId !== null}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {testingProfileId !== null ? (
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-500 border-t-cyan-300" />
+                  ) : null}
+                  {testingProfileId !== null ? t("common.testing") : t("settings.profiles.testActive")}
+                </button>
+                <p className="text-[9.5px] text-slate-500">{t("settings.profiles.testHint")}</p>
+              </div>
             </section>
-          ) : null}
+          </SectionCard>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Default native language" htmlFor="nativeLang">
-              <input
-                id="nativeLang"
-                name="nativeLang"
-                type="text"
-                className={inputClass}
-                placeholder="Simplified Chinese"
-                value={settings.nativeLang}
-                onChange={(event) => update("nativeLang", event.target.value)}
+          <SectionCard index={3} title={t("settings.sectionPersona")}>
+            <fieldset>
+              <legend className={labelClass}>{t("settings.tone")}</legend>
+              <div role="radiogroup" aria-label={t("settings.tone")} className="grid grid-cols-3 gap-1.5">
+                {TONES.map((tone) => {
+                  const active = settings.defaultTone === tone;
+                  return (
+                    <label
+                      key={tone}
+                      className={`cursor-pointer rounded-xl border px-2 py-2 text-center transition ${
+                        active
+                          ? "border-cyan-400/40 bg-cyan-400/[0.08] text-white"
+                          : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/20"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="defaultTone"
+                        value={tone}
+                        checked={active}
+                        onChange={() => update("defaultTone", tone)}
+                        className="sr-only"
+                      />
+                      <span className="block text-[11px] font-semibold">{t(`tone.${tone}`)}</span>
+                      <span className="mt-0.5 block text-[9px] opacity-70">
+                        {t(`toneHint.${tone}`)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <Field
+              label={t("settings.personaBio")}
+              htmlFor="personaBio"
+              hint={t("settings.personaHint")}
+            >
+              <textarea
+                id="personaBio"
+                name="personaBio"
+                rows={3}
+                className={`${inputClass} resize-y leading-relaxed`}
+                placeholder={t("settings.personaPlaceholder")}
+                value={settings.personaBio}
+                onChange={(event) => update("personaBio", event.target.value)}
               />
             </Field>
 
-            <Field
-              label="Web AI for the zero-key bridge"
-              htmlFor="webAiTarget"
-              hint="The prompt is copied to your clipboard and this site opens."
-            >
-              <select
-                id="webAiTarget"
-                name="webAiTarget"
-                className={inputClass}
-                value={settings.webAiTarget}
-                onChange={(event) => update("webAiTarget", event.target.value as ExtensionSettings["webAiTarget"])}
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+              <div>
+                <p className="text-[11.5px] font-semibold text-slate-200">
+                  {t("settings.autoInsert")}
+                </p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                  {t("settings.autoInsertHint")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.autoInsert}
+                aria-label={t("settings.autoInsert")}
+                onClick={() => update("autoInsert", !settings.autoInsert)}
+                className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition ${
+                  settings.autoInsert
+                    ? "border-emerald-400/40 bg-emerald-400/80"
+                    : "border-white/15 bg-white/10"
+                }`}
               >
-                {WEB_AI_TARGETS.map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+                <span
+                  className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition-all ${
+                    settings.autoInsert ? "left-[18px]" : "left-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+          </SectionCard>
 
-          <Field
-            label="Persona Bio"
-            htmlFor="personaBio"
-            hint="Your background, product, or voice. Keeps variants in character; never used to invent facts."
-          >
-            <textarea
-              id="personaBio"
-              name="personaBio"
-              rows={3}
-              className={`${inputClass} resize-y leading-relaxed`}
-              placeholder="Indie developer in Shanghai building a note-taking tool for researchers. Prefer plain, slightly self-deprecating English."
-              value={settings.personaBio}
-              onChange={(event) => update("personaBio", event.target.value)}
-            />
-          </Field>
+          <SectionCard index={4} title={t("settings.sectionShortcuts")}>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+              <div>
+                <p className="text-[11.5px] font-semibold text-slate-200">
+                  {t("settings.shortcut")}
+                </p>
+                <p className="mt-0.5 text-[10px] text-slate-500">{t("settings.shortcutValue")}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void openShortcutSettings();
+                }}
+                className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 transition hover:bg-white/10"
+              >
+                {t("settings.openShortcuts")}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="flex-1 truncate rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 font-mono text-[10.5px] text-slate-300">
+                {t("settings.shortcutsUrl")}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  void copyShortcutUrl();
+                }}
+                className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 transition hover:bg-white/10"
+              >
+                {shortcutCopied ? t("settings.copiedUrl") : t("settings.copyUrl")}
+              </button>
+            </div>
+            {shortcutFallback ? (
+              <p className="rounded-lg border border-amber-400/20 bg-amber-400/[0.07] px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/90">
+                {t("error.shortcutsBlocked", { url: t("settings.shortcutsUrl") })}
+              </p>
+            ) : null}
+
+            <div>
+              <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400">
+                {t("settings.supportedSites")}
+              </p>
+              <ul className="grid gap-1.5 sm:grid-cols-3">
+                {platformRules.map((platform) => (
+                  <li
+                    key={platform.id}
+                    className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2"
+                  >
+                    <p className="text-[11px] font-semibold text-slate-200">{platform.name}</p>
+                    <p className="mt-0.5 truncate font-mono text-[9px] text-slate-500">
+                      {platform.hostPatterns.join(" · ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                {t("settings.sitesHint")}
+              </p>
+            </div>
+          </SectionCard>
 
           {feedback ? (
             <div
@@ -654,12 +1228,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             </div>
           ) : null}
 
-          {testResult ? (
-            <p className="text-[11px] text-slate-500">
-              Probe reply: <span className="font-mono text-slate-300">{testResult.reply}</span>
-            </p>
-          ) : null}
-
           <button
             type="submit"
             disabled={saving}
@@ -668,14 +1236,17 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             {saving ? (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" />
             ) : null}
-            {saving ? "Saving…" : "Save settings"}
+            {saving ? t("common.saving") : t("common.save")}
           </button>
         </form>
 
         {variant === "popup" ? (
           <div className="mt-4 flex items-center justify-between text-[11px] text-slate-500">
             <span>
-              In-page shortcut: <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">Alt+Shift+T</kbd>
+              {t("settings.shortcut")}:{" "}
+              <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
+                Alt+Shift+T
+              </kbd>
             </span>
             <button
               type="button"
@@ -684,36 +1255,14 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
               }}
               className="font-medium text-cyan-300/80 transition hover:text-cyan-200"
             >
-              Full settings →
+              {t("popup.fullSettings")}
             </button>
           </div>
-        ) : (
-          <section className="mt-6 grid gap-3 sm:grid-cols-3">
-            {[
-              {
-                title: "Works with no key",
-                body: "Chrome's on-device AI and a copy/open web-AI bridge are first-class engines, not fallbacks hidden behind a paywall.",
-              },
-              {
-                title: "Local or your endpoint",
-                body: "Prefer privacy? Run Ollama locally with zero config, or point at any OpenAI-compatible endpoint when you want to.",
-              },
-              {
-                title: "In the page",
-                body: "Select foreign text to decode its vibe, or open the floating drawer to transcreate a draft into three variants.",
-              },
-            ].map((card) => (
-              <div key={card.title} className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-                <p className="text-[12px] font-semibold text-slate-200">{card.title}</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{card.body}</p>
-              </div>
-            ))}
-          </section>
-        )}
+        ) : null}
 
         <footer className="mt-5 flex items-center justify-between text-[10px] text-slate-600">
-          <span>v0.1.0 · MIT · zero-key first</span>
-          <span>No analytics. No servers. No accounts.</span>
+          <span>{t("settings.footerVersion")}</span>
+          <span>{t("settings.footerPrivacy")}</span>
         </footer>
       </div>
     </div>
