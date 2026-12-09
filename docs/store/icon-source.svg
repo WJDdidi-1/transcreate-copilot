@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">TransCreate Copilot</title>
+  <desc id="desc">Two overlapping speech bubbles in cyan and green, suggesting a draft becoming native-voice writing.</desc>
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="64" y1="32" x2="452" y2="484">
+      <stop offset="0" stop-color="#122536"/>
+      <stop offset="1" stop-color="#060c14"/>
+    </linearGradient>
+    <linearGradient id="cyan" gradientUnits="userSpaceOnUse" x1="74" y1="116" x2="292" y2="318">
+      <stop offset="0" stop-color="#a5f3fc"/>
+      <stop offset="0.42" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <linearGradient id="green" gradientUnits="userSpaceOnUse" x1="220" y1="214" x2="438" y2="420">
+      <stop offset="0" stop-color="#6ee7b7"/>
+      <stop offset="0.45" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" gradientUnits="userSpaceOnUse" cx="116" cy="76" r="246">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowGreen" gradientUnits="userSpaceOnUse" cx="440" cy="470" r="240">
+      <stop offset="0" stop-color="#10b981" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="appShape">
+      <rect x="16" y="16" width="480" height="480" rx="116"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#appShape)">
+    <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#bg)"/>
+    <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#glowCyan)"/>
+    <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#glowGreen)"/>
+  </g>
+
+  <!-- Back bubble: the draft in the user's own language. -->
+  <g fill="url(#cyan)">
+    <rect x="74" y="116" width="218" height="156" rx="54"/>
+    <path d="M124 248 L103 317 Q100 327 109 321 L181 270 Z"/>
+  </g>
+
+  <!-- Dark separation keeps the two bubbles legible at 16 px. -->
+  <g fill="#07101a" stroke="#07101a" stroke-width="32" stroke-linejoin="round">
+    <rect x="220" y="214" width="218" height="160" rx="56"/>
+    <path d="M382 346 L406 416 Q409 426 400 419 L336 374 Z"/>
+  </g>
+
+  <!-- Front bubble: the same idea, rebuilt in the community's voice. -->
+  <g fill="url(#green)">
+    <rect x="220" y="214" width="218" height="160" rx="56"/>
+    <path d="M382 346 L406 416 Q409 426 400 419 L336 374 Z"/>
+  </g>
+
+  <!-- Subtle top edge highlight. -->
+  <rect x="18" y="18" width="476" height="476" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="3"/>
+</svg>
