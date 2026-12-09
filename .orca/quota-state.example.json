@@ -1,0 +1,8 @@
+{
+  "updatedAt": "2026-12-09T00:00:00.000Z",
+  "platforms": {
+    "opencode-go": { "h5": 62, "weekly": 40, "d30": 30 },
+    "antigravity-pro": { "h5": 25, "weekly": 55, "d30": 20 },
+    "zcode-max": { "h5": 30, "weekly": 80, "d30": 25 }
+  }
+}

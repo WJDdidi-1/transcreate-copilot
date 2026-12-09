@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "description": "Machine-readable model routing policy for TransCreate Copilot. Mirrored by packages/quota-router/src/config.ts and explained in .orca/WORKFLOW.md.",
+  "snapshot": {
+    "path": ".orca/quota-state.json",
+    "examplePath": ".orca/quota-state.example.json",
+    "tracked": false,
+    "staleAfterHours": 24,
+    "absentOrStaleBehavior": "safe-defaults",
+    "safeDefaults": {
+      "opencode-go": { "h5": 50, "weekly": 50, "d30": 50 },
+      "antigravity-pro": { "h5": 70, "weekly": 70, "d30": 50 },
+      "zcode-max": { "h5": 60, "weekly": 75, "d30": 50 }
+    },
+    "safeDefaultsRationale": "Never assume free quota. Keep the builder usable while placing both shared/scarce pools at their protection thresholds."
+  },
+  "platforms": {
+    "opencode-go": {
+      "role": "main-execution-pool",
+      "alias": "Builder",
+      "shared": false,
+      "windows": ["h5", "d30"]
+    },
+    "antigravity-pro": {
+      "role": "high-value-reviewer",
+      "alias": "TransCreate-Reviewer",
+      "shared": true,
+      "windows": ["h5", "weekly"]
+    },
+    "zcode-max": {
+      "role": "weekly-protected-emergency-pool",
+      "alias": "Burst backup",
+      "shared": true,
+      "windows": ["h5", "weekly"]
+    },
+    "local-static-fallback": {
+      "role": "zero-cost-rule-engine",
+      "shared": false,
+      "windows": []
+    }
+  },
+  "thresholds": {
+    "opencode": {
+      "degradeWhen": {
+        "h5UsedAbove": 80,
+        "d30UsedAbove": 85
+      }
+    },
+    "antigravity": {
+      "skipNonBlockingReviewWhen": {
+        "h5UsedAtOrAbove": 70,
+        "weeklyUsedAtOrAbove": 70
+      },
+      "exhaustedAtOrAbove": 100
+    },
+    "zcode": {
+      "weeklyProtectionAtOrAbove": 75,
+      "burstRequires": {
+        "opencodeTappedOut": true,
+        "weeklyRemainingAbove": 25,
+        "h5RemainingAbove": 40
+      }
+    }
+  },
+  "tiers": [
+    {
+      "id": "T1_ROUTINE",
+      "label": "Routine execution",
+      "examples": ["boilerplate", "dependency work", "unit tests", "data cleanup", "routine fixes"],
+      "allowedPools": ["opencode-go", "zcode-max", "local-static-fallback"],
+      "defaultPool": "opencode-go",
+      "degradeTo": "zcode-max",
+      "fallback": "local-static-fallback",
+      "rules": [
+        "Use opencode-go while 5h <= 80% and 30d <= 85%.",
+        "If opencode-go is tapped out, use zcode-max only when weekly < 75% and 5h < 60%.",
+        "Otherwise use local-static-fallback."
+      ]
+    },
+    {
+      "id": "T2_CREATIVE_REVIEW",
+      "label": "Cross-cultural / de-AI review",
+      "examples": ["final English copy review", "cross-cultural launch review", "de-AI gate"],
+      "allowedPools": ["antigravity-pro", "local-static-fallback"],
+      "defaultPool": "antigravity-pro",
+      "degradeTo": "local-static-fallback",
+      "fallback": "local-static-fallback",
+      "rules": [
+        "Use antigravity-pro only while 5h < 70% and weekly < 70%.",
+        "At or above 70% on either window, skip the non-blocking LLM review and use local-static-fallback."
+      ]
+    },
+    {
+      "id": "T3_CRITICAL_FIX",
+      "label": "Critical fix / security",
+      "examples": ["core architecture", "hard bugs", "security audit", "pre-merge security review"],
+      "allowedPools": ["opencode-go", "antigravity-pro", "zcode-max", "local-static-fallback"],
+      "defaultPool": "opencode-go",
+      "escalationPool": "antigravity-pro",
+      "degradeTo": "zcode-max",
+      "fallback": "local-static-fallback",
+      "rules": [
+        "Execute on opencode-go under the same 80/85 thresholds as T1.",
+        "Escalate to antigravity-pro after two consecutive failures on the same error; this blocking escalation bypasses the 70% review skip.",
+        "Use antigravity-pro for the blocking security/architecture review before merging a release PR.",
+        "If opencode-go is tapped out, use zcode-max only when weekly < 75% and 5h < 60%, else local-static-fallback."
+      ]
+    }
+  ],
+  "reviewNodes": {
+    "securityArchitectureDiff": {
+      "tier": "T3_CRITICAL_FIX",
+      "review": "security",
+      "blocking": true
+    },
+    "finalLaunchCopy": {
+      "tier": "T2_CREATIVE_REVIEW",
+      "review": "copy",
+      "blocking": false
+    },
+    "sameErrorTwice": {
+      "tier": "T3_CRITICAL_FIX",
+      "consecutiveFailures": 2,
+      "blocking": true
+    }
+  },
+  "usageLog": {
+    "path": ".orca/usage-log.jsonl",
+    "tracked": false,
+    "appendOnly": true
+  }
+}

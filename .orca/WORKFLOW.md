@@ -1,0 +1,198 @@
+# TransCreate Copilot workflow
+
+This is the operating loop for the repository. It exists because the owner shares three paid AI
+subscriptions with other projects: quota is a product constraint, not an optimization.
+
+## 1. The three quota policies
+
+These are encoded in `packages/quota-router` and mirrored in `.orca/routing.json`.
+
+### OpenCode Go — main execution pool (Builder)
+
+Default for coding, dependency work, unit tests, file generation, and routine fixes. Degrade only
+when **5h usage > 80%** or **30d usage > 85%**.
+
+### Antigravity Pro — high-value reviewer only (tight quota)
+
+Trigger at exactly three nodes:
+
+1. Critical security/architecture diff review before merging a release PR.
+2. Final English/cross-cultural copy review before a public launch.
+3. Escalation when OpenCode Go fails twice in a row on the same error.
+
+If Antigravity 5h **or** weekly usage is **>= 70%**, skip the non-blocking LLM review and use the
+local static rule engine. The 70% skip does not apply to the blocking security review or the
+two-failure escalation; those are explicit, rare, and worth the spend.
+
+### ZCode / Z.ai Max — weekly-protected, 5h emergency pool
+
+When weekly usage is **>= 75%**, ordinary tasks are forbidden. ZCode is a burst-build backup only
+when all of these hold:
+
+- OpenCode Go is tapped out (5h > 80% or 30d > 85%);
+- ZCode weekly remaining > 25% (weekly used < 75%);
+- ZCode 5h remaining > 40% (5h used < 60%).
+
+Otherwise the router uses `local-static-fallback`.
+
+## 2. Quota state and safe defaults
+
+Live state lives in `.orca/quota-state.json` (git-ignored) and is written by `pnpm quota:update`.
+A tracked example is at `.orca/quota-state.example.json`. The usage log is
+`.orca/usage-log.jsonl` (append-only, git-ignored).
+
+When the snapshot is missing, corrupt, or older than **24 hours**, the router uses safe defaults
+instead of assuming free quota:
+
+| Platform | 5h | weekly | 30d | Consequence |
+| --- | --- | --- | --- | --- |
+| opencode-go | 50% | 50% | 50% | Builder has headroom |
+| antigravity-pro | 70% | 70% | 50% | Non-blocking review skips |
+| zcode-max | 60% | 75% | 50% | Weekly protection active, no burst |
+
+```sh
+pnpm quota:check
+pnpm quota:update -- --opencode-5h 62 --opencode-week 40 --opencode-30d 30 \
+  --antigravity-5h 25 --antigravity-week 55 --zcode-5h 30 --zcode-week 80
+```
+
+Partial updates keep existing values. `quota:check` prints the levels, active protections, and the
+recommended route for T1/T2/T3. Both commands append to the usage log.
+
+Route one task without side effects beyond the log:
+
+```sh
+node packages/quota-router/dist/cli.js route --tier T3_CRITICAL_FIX --failures 2 --json
+node packages/quota-router/dist/cli.js route --tier T3_CRITICAL_FIX --review security --json
+```
+
+## 3. The end-to-end loop
+
+### Step 0 — environment
+
+```sh
+node --version   # >= 22.12
+pnpm install
+pnpm -r typecheck && pnpm -r test && pnpm -r build
+```
+
+### Step 1 — branch
+
+Use `scripts/auto-merge.sh`, or branch manually with a `feat/` or `fix/` prefix. Never code on a
+dirty `main`.
+
+### Step 2 — code
+
+- `@transcreate/core` stays browser-safe: no `node:fs`, no `node:path`, no `process`.
+- Node-only work belongs in `@transcreate/quota-router` or `@transcreate/growth-agent`.
+- TypeScript strict. No new runtime dependency unless it is genuinely load-bearing.
+
+### Step 3 — local static gate (zero cost)
+
+```sh
+pnpm -r typecheck
+pnpm -r test
+pnpm --filter @transcreate/core build
+node scripts/deai-scan.mjs campaigns
+```
+
+The de-AI scan imports the single blacklist from `@transcreate/core`; never duplicate the phrase
+list in a shell script. It defaults to `campaigns/` because that is publishable copy. Pass explicit
+paths for other copy.
+
+### Step 4 — pull request
+
+```sh
+git push -u origin feat/my-change
+gh pr create --fill --label auto-merge
+```
+
+Never push directly to `main` after the initial bootstrap. The `auto-merge` label plus green checks
+enables the workflow in `.github/workflows/auto-merge.yml`.
+
+### Step 5 — quota-aware review
+
+```sh
+./scripts/multi-model-review.sh
+```
+
+The script always runs the zero-cost gate first. Then:
+
+- If Antigravity 5h and weekly are both **< 70%**, it writes `.orca/review-prompt.md`, prints the
+  exact `orca agent launch` command for **TransCreate-Reviewer**, and exits `0`.
+- On quota pressure it prints `local-static-fallback`, skips the paid review, and exits `3`.
+- A failed zero-cost gate exits `1`; a tooling error exits `2`.
+
+Do not launch the reviewer on exit `3`. The local rule engine plus the static scan is the review.
+
+### Step 6 — squash merge
+
+After a `PASS` verdict:
+
+```sh
+gh pr merge <number> --squash --delete-branch
+```
+
+`scripts/auto-merge.sh` does branch → gate → PR → merge in one command and uses `--auto` when the
+repository supports it. Red checks are never merged.
+
+### Step 7 — campaign / release
+
+```sh
+pnpm growth:campaign        # regenerate campaigns/v0.1-launch/
+pnpm growth:poll            # read new feedback; DRY_RUN by default
+./scripts/multi-model-review.sh campaigns
+```
+
+Public copy gets the T2 review. A release tag gets the T3 security review only when the diff
+touches credentials, quota policy, or the public API surface.
+
+## 4. Reviewer budget rules
+
+`TransCreate-Reviewer` is bound to Antigravity Pro and lives in
+`.orca/agents/transcreate-reviewer/`.
+
+- First line is exactly `PASS` or `BLOCK`.
+- Maximum 200 words and 5 blocking items.
+- Line-level suggestions only: `path:line — issue — concrete fix`.
+- No essays, no restating the diff, no praise, no re-running the gate.
+- Blocks only on secrets, injection, quota-policy regressions, Node imports in core, invented
+  facts in launch copy, or platform-rule violations that would get the post removed.
+
+The full template and launch commands are in that folder's `README.md`.
+
+## 5. Growth loop
+
+1. `pnpm growth:campaign` regenerates first-wave copy for X, Reddit, Dev.to, V2EX, and 小红书.
+2. The owner reviews and publishes manually (or with credentials in `.env` and `DRY_RUN=false`).
+3. `pnpm growth:poll` polls mentions/replies/comments. Intent classification is local-first; only
+   ambiguous items escalate to OpenCode Go at `T1_ROUTINE`.
+4. Real bugs, feature requests, and "translation feels off" reports are appended to
+   `packages/core/tests/fixtures/feedback-regressions.json`, opened as a GitHub issue labelled
+   `[Auto-Feedback]` (when `DRY_RUN=false`), and written to `.orca/inbox/` as a token-frugal fix
+   task.
+5. The next worker picks up `.orca/inbox/*.md`, runs the loop from Step 1.
+
+`DRY_RUN=true` is the default. `AUTO_REPLY=true` is required to send anything. Never set both
+without reading the generated replies first.
+
+## 6. GitHub settings required for auto-merge
+
+- Repository setting: allow auto-merge, allow squash merging, automatically delete head branches.
+- Branch protection on `main`: require the `CI / Typecheck, test, build` check, require a pull
+  request, and (optionally) require one approval.
+- Label `auto-merge` exists. Alternatively set repository variable `AUTO_MERGE_ENABLED=true`.
+- Workflow permissions: read/write for contents and pull requests (declared in the workflow).
+
+## 7. What is tracked
+
+| Path | Tracked? | Why |
+| --- | --- | --- |
+| `.orca/routing.json` | yes | Machine-readable policy. |
+| `.orca/quota-state.example.json` | yes | Safe starting point with a fixed example timestamp. |
+| `.orca/quota-state.json` | no | Live, machine-specific water levels. |
+| `.orca/usage-log.jsonl` | no | Append-only local history. |
+| `.orca/review-prompt.md` | no | Generated per review. |
+| `.orca/inbox/*.md` | no (folder tracked via `.gitkeep`) | Local fix queue. |
+| `.env` | no | Credentials. Only `.env.example` is tracked. |
+| `campaigns/**` | yes | Real launch copy, no fabricated metrics. |
