@@ -19,6 +19,20 @@ export default defineConfig({
     name: "TransCreate Copilot",
     description:
       "Transcreate your draft into natural Reddit, X, and Product Hunt writing, and decode the vibe of foreign posts. Works with no API key.",
+    icons: {
+      16: "icon/16.png",
+      32: "icon/32.png",
+      48: "icon/48.png",
+      128: "icon/128.png",
+    },
+    action: {
+      default_icon: {
+        16: "icon/16.png",
+        32: "icon/32.png",
+        48: "icon/48.png",
+        128: "icon/128.png",
+      },
+    },
     permissions: ["storage", "activeTab"],
     host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
     commands: {
