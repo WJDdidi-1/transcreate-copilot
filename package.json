@@ -1,0 +1,17 @@
+{
+  "name": "transcreate-copilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cross-cultural transcreation copilot: a rules engine, agent skill, and Chrome extension for writing like a native of the target community.",
+  "license": "MIT",
+  "packageManager": "pnpm@11.28.5",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "dev:extension": "pnpm --filter extension dev"
+  }
+}
