@@ -1,0 +1,315 @@
+# TransCreate Copilot
+
+**像目标社区的本地人一样写作，而不是像一份翻译。**
+
+TransCreate Copilot 是一个开源的跨语言 / 跨文化 transcreation（创译）工具集。它把母语草稿改写成目标社区里长期成员会写出的自然表达，同时也能解读外语帖子背后的情绪、潜台词和玩梗。
+
+[English](./README.md) | 简体中文
+
+## 要解决的痛点
+
+- **翻译腔。** 语法完全正确，但没有母语者会那样写：生硬的习语、过度正式的连接词、"Firstly / Secondly / Lastly"式罗列，以及把四字词语逐字翻成英文。
+- **AI 营销腔。** "Thrilled to announce"、"game-changer"、"seamless integration"、"elevate your workflow"。社区用户一眼就能闻出来，Reddit 会直接把它踩到看不见。
+- **不懂社区文化。** 同一篇发布帖，发在 r/SideProject 可能受欢迎，发在 r/programming 会被删，发在 X 上会被调侃。Product Hunt 吃 maker 之间的坦诚，X 吃一个锋利的第一句。只翻译字面意思远远不够，你需要那些没写出来的规则。
+- **读不懂潜台词。** 一句看起来友好的外语回复，可能是在阴阳怪气；一个缩写，可能带着身份判断。没有文化解码，你只会回答字面问题，错过真正的对话。
+
+## 仓库内容
+
+| 交付物 | 路径 | 作用 |
+| --- | --- | --- |
+| 跨文化创译引擎 | `packages/core`（`@transcreate/core`） | 平台规则库、Prompt 管线、严格 JSON 校验、BYOK OpenAI 兼容客户端与结构化容错。纯 TypeScript + zod + vitest，不引入任何 Node-only 模块，可直接打进浏览器扩展。 |
+| Agent Skill | `packages/skill/transcreate-social` | 标准 `SKILL.md` + Reddit / X / Product Hunt / 反 AI 腔参考文件，可用于 OpenCode、Claude Code 或任何 Agent Skills 宿主。 |
+| Chrome 扩展 | `apps/extension` | Manifest V3，WXT + React + Tailwind。在 Reddit、X、Product Hunt 页面内提供划词 Vibe Check 和创译抽屉。 |
+| 文档 | `README.md`、`README_ZH.md` | 英文与中文说明，互相链接。 |
+
+## 架构
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Chrome MV3 扩展 (apps/extension)                                    │
+│                                                                     │
+│  Popup / Options ────── chrome.storage.local（BYOK 密钥与配置）      │
+│        │                                                            │
+│  Content script（Shadow DOM，仅 4 个站点）                          │
+│    ├─ 划词浮标 ──────► Vibe Check 面板                              │
+│    └─ 悬浮抽屉 ──────► 创译 + 复制 / 插入                           │
+│        │                                                            │
+│        └──── chrome.runtime 消息 ────► Background service worker    │
+│                                              │ fetch POST           │
+│                                              ▼                      │
+│                                   {baseUrl}/chat/completions        │
+└─────────────────────────────────────────────────────────────────────┘
+                              │ 引用
+                              ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│ @transcreate/core（纯 TypeScript，无 fs/path/node:*）               │
+│                                                                     │
+│  platforms/  reddit · x · producthunt · 解析器（www/子域名/别名）    │
+│  prompts/    transcreate（3 个版本 + 文化警告 + AI 腔检测）          │
+│              vibeCheck（氛围 + 潜台词 + 俚语 + 回复角度）            │
+│  client/     fetch · AbortController 超时 · zod 校验                 │
+│              容忍代码围栏/前后废话的 JSON 提取 · 类型化错误          │
+└─────────────────────────────────────────────────────────────────────┘
+                              │ 同一套规则
+                              ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│ Agent Skill (packages/skill)                                        │
+│  四步流程：意图提取 → 平台潜规则 → 3 个草稿 → 反翻译腔自检          │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## 传统翻译 vs TransCreate
+
+### 1. Reddit 发布帖
+
+**中文原文：**
+> 我们非常激动地宣布，经过团队不懈努力，我们的 AI 效率工具终于上线了！它可以无缝集成到你的工作流中，助你提升 10 倍生产力。
+
+**传统翻译：**
+> We are very excited to announce that, after our team's unremitting efforts, our AI
+> productivity tool is finally launched! It can seamlessly integrate into your workflow, helping
+> you improve your productivity by 10x.
+
+**TransCreate（Reddit）：**
+> I kept losing about an hour a day to a stupid part of my job: turning messy meeting notes into
+> tickets. So I built a small tool that does that one thing. It's live today.
+>
+> It's free while I figure out whether this is a me problem or a real one. Happy to share what
+> didn't work — the first version tried to summarize everything and was useless.
+>
+> Curious how other people handle the notes-to-tickets gap.
+
+为什么：用具体的个人问题代替发布公告，"10x" 和 "seamless" 被删掉，第一段就说明"是我做的"，结尾是真正的问题而不是 CTA。主动讲失败细节，是 Reddit 上最有效的信任信号。
+
+### 2. X 观点帖
+
+**中文原文：**
+> 很多人都在讨论 AI 会不会取代程序员。我认为不会，因为真正的瓶颈不是写代码，而是理解需求。
+
+**传统翻译：**
+> Many people are discussing whether AI will replace programmers. I think it will not, because
+> the real bottleneck is not writing code, but understanding requirements.
+
+**TransCreate（X）：**
+> AI isn't replacing programmers. It's replacing the part of the job we all wish we could skip:
+> typing.
+>
+> The bottleneck was never code. It was figuring out what the customer actually wants.
+
+为什么：缩略形式、一个明确观点、一个钩子，第二行接住第一行。传统翻译是一篇小论文，创译结果才是一条帖子。
+
+### 3. Product Hunt 首条评论
+
+**中文原文：**
+> 我们是一个由两人组成的团队，做了一款帮助独立开发者写 Reddit 帖子的工具。希望得到大家的反馈。
+
+**传统翻译：**
+> We are a two-person team. We made a tool that helps indie developers write Reddit posts. Hope
+> to get everyone's feedback.
+
+**TransCreate（Product Hunt）：**
+> We're two people. I write infrastructure code, my co-founder writes copy, and we both hate
+> posting on Reddit.
+>
+> So we built a checker that flags translationese and launch-speak before you hit submit. It's
+> rough around the edges — the subreddit rule parser is the part we're least sure about.
+>
+> Tell us where it gets your community wrong. That's the feedback that actually helps.
+
+为什么：说清楚团队是谁、和这个问题有什么关系，主动承认一个具体短板，并且要的是 Product Hunt maker 真能给出的反馈。
+
+### 4. 解读一条回复
+
+**外语原文：** `ngl the demo slaps but the pricing is kinda mid`
+
+**字面理解：** "老实说 demo 拍得响，但价格有点中间。"
+
+**Vibe Check：**
+- **氛围：** 玩笑口吻，真心觉得不错，又有点失望。
+- **潜台词：** 对方想喜欢这个产品；卡点是价格，不是产品本身。
+- **俚语：** `ngl` = not gonna lie；`slaps` = 很棒；`mid` = 一般般，通常带调侃而不是敌意。
+- **回复角度：** "fair — what would make the pricing work for you?"（直接、不防御、邀请对方给出具体答案）。
+
+## 快速开始
+
+环境要求：Node.js 20+ 和 pnpm 10+（仓库在 `package.json` 中固定了 pnpm 版本）。
+
+```bash
+git clone https://github.com/your-org/transcreate-copilot.git
+cd transcreate-copilot
+pnpm install
+```
+
+开发和测试不需要任何 API Key，所有网络请求都有 mock。
+
+### 验证整个仓库
+
+```bash
+pnpm -r typecheck
+pnpm -r test
+pnpm -r build
+```
+
+或者一行跑完验收：
+
+```bash
+pnpm -r typecheck && pnpm -r test && pnpm -r build
+```
+
+### 构建扩展并在 Chrome 中加载
+
+```bash
+pnpm --filter @transcreate/core build
+pnpm --filter extension build
+```
+
+构建产物在 `apps/extension/.output/chrome-mv3`。
+
+1. 打开 `chrome://extensions`。
+2. 打开右上角 **开发者模式**。
+3. 点击 **加载已解压的扩展程序**，选择 `apps/extension/.output/chrome-mv3`。
+4. 点击 TransCreate Copilot 图标，填写：
+   - **API Base URL** —— 任意 OpenAI 兼容端点，例如 `https://api.openai.com/v1`。
+   - **API Key** —— 你自己的密钥（BYOK）。
+   - **Model Name** —— 例如 `gpt-4o-mini`，或该端点支持的任何模型。
+   - **Default native language** —— 例如 `Simplified Chinese`。
+   - **Persona Bio** —— 可选，补充你的背景，让三个版本更像你本人。
+5. 点击 **Test connection**，确认成功后点击 **Save settings**。
+6. 打开 Reddit、X 或 Product Hunt：
+   - 选中一段外语文本 → 点击 **Decode vibe**。
+   - 点击右下角 **TransCreate** 悬浮按钮（或按 `Alt+Shift+T`）→ 粘贴草稿 → 选择语气 → 生成三个版本、文化警告和被拦截的 AI 腔表达。
+   - 点击 **Copy**，或 **Insert** 插入到当前聚焦的输入框 / 编辑器。
+
+带 HMR 的本地开发：
+
+```bash
+pnpm dev:extension
+```
+
+### 安装 Agent Skill
+
+OpenCode，项目级：
+
+```bash
+mkdir -p .opencode/skills
+cp -R packages/skill/transcreate-social .opencode/skills/
+```
+
+OpenCode，全局：
+
+```bash
+mkdir -p ~/.config/opencode/skills
+cp -R packages/skill/transcreate-social ~/.config/opencode/skills/
+```
+
+Claude Code，项目级：
+
+```bash
+mkdir -p .claude/skills
+cp -R packages/skill/transcreate-social .claude/skills/
+```
+
+Claude Code，全局：
+
+```bash
+mkdir -p ~/.claude/skills
+cp -R packages/skill/transcreate-social ~/.claude/skills/
+```
+
+重启 agent 会话。Skill 的 description 会告诉 agent 什么时候使用它；也可以直接按名字调用。更多说明见 [packages/skill/README.md](./packages/skill/README.md)。
+
+### 直接使用引擎
+
+```ts
+import { callTranscreate, callVibeCheck, resolvePlatform } from "@transcreate/core";
+
+const platform = resolvePlatform("https://www.reddit.com/r/webdev/comments/abc");
+if (!platform) throw new Error("Unsupported community");
+
+const result = await callTranscreate(
+  { baseUrl: "https://api.openai.com/v1", apiKey: "sk-...", model: "gpt-4o-mini" },
+  {
+    sourceText: "我们做了一款帮助独立开发者写 Reddit 帖子的工具。",
+    sourceLang: "Simplified Chinese",
+    targetPlatform: platform.id,
+    tone: "casual",
+  },
+);
+
+if (result.ok) {
+  console.log(result.data.variants);
+} else {
+  console.error(result.error.kind, result.error.message);
+}
+```
+
+所有调用都返回可判别结果。错误会被归类为 `config`、`invalid_input`、`network`、`timeout`、`http`、`invalid_response`、`invalid_json` 或 `invalid_shape`，调用方永远不会拿到裸的 `JSON.parse` 异常。
+
+## BYOK、隐私与权限
+
+- **BYOK：** 用户自己提供 API Base URL、密钥和模型。项目没有 TransCreate 后端、账号、埋点或代理服务。
+- **存储：** 密钥和配置保存在 `chrome.storage.local`。Content script 只能拿到公开配置（`hasApiKey`、语言、persona），永远拿不到密钥。
+- **网络：** 所有 LLM 请求都由 background service worker 发出，页面不会遇到 CORS，密钥也不会暴露给页面脚本。
+- **`host_permissions: ["https://*/*"]`：** 因为 BYOK 端点可以是任意 OpenAI 兼容 HTTPS 服务（OpenAI、OpenRouter、Groq、自建网关等）。扩展只会请求用户保存的 base URL。Content script 的匹配范围严格限制在 `reddit.com`、`x.com`、`twitter.com`、`producthunt.com`，不会读取或修改其他网站。
+- **最小权限：** 仅 `storage` 和 `activeTab`。没有 `tabs`、没有 `webRequest`、没有剪贴板权限（UI 使用 Clipboard API，并提供 DOM 兜底）。
+
+## 仓库结构
+
+```
+transcreate-copilot/
+├── apps/
+│   └── extension/                  # WXT + React + Tailwind MV3 扩展
+│       ├── entrypoints/            # background, content, popup, options
+│       ├── components/             # SettingsPage, ContentApp
+│       ├── lib/                    # settings, messaging, clipboard, insert
+│       └── wxt.config.ts
+├── packages/
+│   ├── core/                       # @transcreate/core
+│   │   ├── src/platforms/          # reddit, x, producthunt, 注册表/解析器
+│   │   ├── src/prompts/            # transcreate, vibeCheck, 共享上下文
+│   │   ├── src/client/             # JSON 提取 + LLM 客户端
+│   │   └── tests/                  # 50 个 Vitest 测试
+│   └── skill/
+│       ├── transcreate-social/     # SKILL.md + references/
+│       └── README.md
+├── .github/workflows/ci.yml
+├── CONTRIBUTING.md
+├── LICENSE
+├── README.md
+└── README_ZH.md
+```
+
+## 开发命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm -r typecheck` | 对所有包和扩展执行严格 TypeScript 检查。 |
+| `pnpm -r test` | 运行核心引擎的 Vitest 测试（平台、Prompt、JSON、客户端）。 |
+| `pnpm -r build` | 构建 core（`dist`）和扩展（`.output/chrome-mv3`）。 |
+| `pnpm --filter @transcreate/core test` | 只跑引擎测试。 |
+| `pnpm dev:extension` | WXT HMR 开发服务器。 |
+
+CI 在 push 和 pull request 时严格执行 `pnpm -r typecheck && pnpm -r test && pnpm -r build`。
+
+## 设计说明
+
+- **规则是数据。** 每个平台规则都是 zod 校验的对象，Prompt 会原样渲染这些规则。新增社区只需要加规则文件和测试，不需要重写 Prompt。
+- **域名解析有防御性。** `www.`、任意子域名、端口、结尾点号以及 `twitter.com` → `x.com` 别名都能命中；`reddit.com.evil.example` 这类仿冒域名不会。
+- **JSON 契约校验两次。** Prompt 要求严格形状，zod 再校验解析结果；同时容忍 ```json 代码围栏、前置说明和后置废话。
+- **Shadow DOM 不是可选项。** Reddit 和 X 的全局 CSS 很有侵略性；UI 挂载在 Shadow DOM 中并隔离事件，页面既不能改样式也拦不住交互。
+
+## 已知限制
+
+- 目前只打包 Chrome / Chromium，没有 Firefox 和 Safari 版本。
+- 输出质量取决于用户带来的模型；小模型更容易无法满足严格 JSON（UI 会给出可读错误和 Retry 按钮）。
+- 平台规则是通用默认值，不是每个 subreddit 规则的实时镜像。发布前仍应阅读具体社区的 sidebar；Prompt 会在提供社区信息时要求模型尊重它。
+- 富文本编辑器（X 的 composer、contenteditable 区域）的插入是 best-effort；找不到可编辑焦点时会自动改为复制。
+- 工具优化表达并提示文化风险，但不负责事实核查，也不能验证你的产品是否真的有效。
+
+## 贡献
+
+见 [CONTRIBUTING.md](./CONTRIBUTING.md)。欢迎新增平台规则、改进 Prompt、补充回归测试。请保持 `packages/core` 不引入任何 Node-only 模块。
+
+## 许可证
+
+MIT，见 [LICENSE](./LICENSE)。
