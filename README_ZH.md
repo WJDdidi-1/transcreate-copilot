@@ -22,7 +22,34 @@ Chrome 扩展开箱即用：**不需要 API Key、不需要账号、不需要 Tr
 | 跨文化创译引擎 | `packages/core`（`@transcreate/core`） | 平台规则库、Prompt 管线、严格 JSON 校验、零 Key super prompt 构建器、Chrome 内置 AI 适配器、Ollama 模型发现，以及 BYOK OpenAI 兼容客户端与结构化容错。纯 TypeScript + zod + vitest，不引入任何 Node-only 模块，可直接打进浏览器扩展。 |
 | Agent Skill | `packages/skill/transcreate-social` | 标准 `SKILL.md` + Reddit / X / Product Hunt / 反 AI 腔参考文件，可用于 OpenCode、Claude Code 或任何 Agent Skills 宿主。 |
 | Chrome 扩展 | `apps/extension` | Manifest V3，WXT + React + Tailwind。在 Reddit、X、Product Hunt 页面内提供划词 Vibe Check 和创译抽屉。 |
+| 配额路由 | `packages/quota-router`（`@transcreate/quota-router`） | 按配额调度模型：OpenCode Go 负责执行，Antigravity Pro 只做评审，ZCode 作为应急池，最后回落到本地静态规则。含快照、只追加的用量日志、CLI 和 `.orca/routing.json`。 |
+| 增长代理 | `packages/growth-agent`（`@transcreate/growth-agent`） | 生成首发文案，接入 X / Reddit / Dev.to / GitHub 反馈，本地优先分类意图，写回归用例和 token 节省的修复任务。默认 DRY_RUN。 |
+| 工作流 | `.orca/WORKFLOW.md` | 分支 → 静态门禁 → PR → 按配额评审 → squash 合并 → 发布，含三条配额策略和评审预算规则。 |
 | 文档 | `README.md`、`README_ZH.md` | 英文与中文说明，互相链接。 |
+
+## 按配额工作的工程循环
+
+付费模型配额是产品约束，不是文档装饰。路由读取 `.orca/quota-state.json`；文件缺失或过期时使用保守的默认值，并把每次决策追加到 `.orca/usage-log.jsonl`。
+
+```sh
+pnpm quota:check          # 当前水位、保护状态、T1/T2/T3 推荐路由
+pnpm quota:update -- --opencode-5h 62 --opencode-week 40 --opencode-30d 30 \
+  --antigravity-5h 25 --antigravity-week 55 --zcode-5h 30 --zcode-week 80
+./scripts/multi-model-review.sh campaigns   # 先跑零成本门禁，再决定是否交给评审
+```
+
+- **OpenCode Go** 是默认执行池；只有 5h 用量 > 80% 或 30d > 85% 才降级。
+- **Antigravity Pro** 只在三个节点评审；5h 或周用量达到 70% 时，非阻塞评审改用本地静态规则。
+- **ZCode Max** 周用量达到 75% 即受保护；作为突发备份时，5h 剩余必须 > 40%。
+
+文案与反馈循环：
+
+```sh
+pnpm growth:campaign      # 生成 campaigns/v0.1-launch/
+pnpm growth:poll          # 默认 DRY_RUN=true
+```
+
+只把实际要用的平台填进 `.env`（从 `.env.example` 复制）。`.env` 已被 git 忽略。
 
 ## 架构
 

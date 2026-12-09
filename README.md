@@ -35,7 +35,38 @@ English | [简体中文](./README_ZH.md)
 | Cross-cultural engine | `packages/core` (`@transcreate/core`) | Platform rule library, prompt pipeline, strict-JSON validation, zero-key super-prompt builder, Chrome built-in AI adapter, Ollama discovery, and a BYOK OpenAI-compatible client with structured fault tolerance. Pure TypeScript + zod + vitest, no Node-only imports, browser-bundleable. |
 | Agent Skill | `packages/skill/transcreate-social` | A standard `SKILL.md` plus Reddit / X / Product Hunt / anti-AI references for OpenCode, Claude Code, or any Agent Skills host. |
 | Chrome extension | `apps/extension` | Manifest V3, WXT + React + Tailwind. In-page selection vibe check and a transcreation drawer on Reddit, X, and Product Hunt. |
+| Quota router | `packages/quota-router` (`@transcreate/quota-router`) | Quota-aware model scheduler: OpenCode Go builder, Antigravity Pro review gate, ZCode emergency pool, local static fallback. Snapshot state, append-only usage log, CLI, and `.orca/routing.json`. |
+| Growth agent | `packages/growth-agent` (`@transcreate/growth-agent`) | Launch-copy generation plus X / Reddit / Dev.to / GitHub feedback connectors, local-first intent classification, regression fixtures, and a token-frugal fix queue. Dry run by default. |
+| Workflow | `.orca/WORKFLOW.md` | Branch → static gate → PR → quota-aware review → squash merge → campaign/release, with the three quota policies and the reviewer budget rules. |
 | Docs | `README.md`, `README_ZH.md` | This file and its Chinese counterpart. |
+
+## Quota-aware engineering loop
+
+Paid model quota is treated as a product constraint, not documentation. The router reads
+`.orca/quota-state.json`, falls back to conservative safe defaults when it is missing or stale, and
+logs every decision to `.orca/usage-log.jsonl`.
+
+```sh
+pnpm quota:check          # water levels, active protections, routes for T1/T2/T3
+pnpm quota:update -- --opencode-5h 62 --opencode-week 40 --opencode-30d 30 \
+  --antigravity-5h 25 --antigravity-week 55 --zcode-5h 30 --zcode-week 80
+./scripts/multi-model-review.sh campaigns   # zero-cost gate first, then the review handoff
+```
+
+- **OpenCode Go** is the builder; it degrades only above 80% of 5h or 85% of 30d.
+- **Antigravity Pro** reviews only three nodes; at 70% 5h/weekly the non-blocking review becomes a
+  local static fallback.
+- **ZCode Max** is weekly-protected at 75% and needs >40% of its 5h window to be used as a burst
+  backup.
+
+Launch copy and the feedback loop:
+
+```sh
+pnpm growth:campaign      # campaigns/v0.1-launch/
+pnpm growth:poll          # DRY_RUN=true by default
+```
+
+Fill `.env` from `.env.example` only for the platforms you actually use. `.env` is git-ignored.
 
 ## Architecture
 

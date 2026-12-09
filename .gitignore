@@ -13,6 +13,16 @@ coverage/
 .env.*
 !.env.example
 
+# Quota router local state (the example snapshot is tracked)
+.orca/quota-state.json
+.orca/usage-log.jsonl
+.orca/review-prompt.md
+.orca/review-requests/
+
+# Local feedback fix queue (keep the folder, not the drafts)
+.orca/inbox/*
+!.orca/inbox/.gitkeep
+
 # Editor / OS
 .DS_Store
 .idea/

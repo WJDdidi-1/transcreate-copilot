@@ -1,0 +1,53 @@
+name: Auto-merge
+
+# Enables GitHub native auto-merge (squash) when:
+#   - the PR carries the `auto-merge` label, or repository variable AUTO_MERGE_ENABLED=true
+#   - the PR is not a draft
+#   - no check has already failed
+#
+# Native auto-merge waits for required checks, so red checks are never merged. Configure branch
+# protection on main to require the CI check before this can merge anything.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  enable-auto-merge:
+    name: Enable quota-gated auto-merge
+    if: |
+      github.event.pull_request.draft == false &&
+      (contains(github.event.pull_request.labels.*.name, 'auto-merge') || vars.AUTO_MERGE_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse already-failed checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          failed="$(gh pr checks "$PR_NUMBER" --repo "$REPO" --json state \
+            --jq '[.[] | select(.state == "FAILURE" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED")] | length')"
+          if [ "$failed" -gt 0 ]; then
+            echo "Refusing auto-merge: $failed check(s) already failed."
+            exit 1
+          fi
+          echo "No failed checks; pending checks are handled by native auto-merge."
+
+      - name: Enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --auto --delete-branch

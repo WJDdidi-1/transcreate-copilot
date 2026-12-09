@@ -12,6 +12,14 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm -r build",
-    "dev:extension": "pnpm --filter extension dev"
+    "dev:extension": "pnpm --filter extension dev",
+    "quota:build": "pnpm --filter @transcreate/quota-router build",
+    "quota:check": "pnpm --silent run quota:build && node packages/quota-router/dist/cli.js check",
+    "quota:update": "pnpm --silent run quota:build && node packages/quota-router/dist/cli.js update",
+    "growth:build": "pnpm --filter @transcreate/core build && pnpm --filter @transcreate/quota-router build && pnpm --filter @transcreate/growth-agent build",
+    "growth:campaign": "pnpm --silent run growth:build && node packages/growth-agent/dist/campaigns/launch-v0.1.js",
+    "growth:poll": "pnpm --silent run growth:build && node packages/growth-agent/dist/cli/poll.js",
+    "review": "./scripts/multi-model-review.sh",
+    "deai:scan": "pnpm --filter @transcreate/core build && node scripts/deai-scan.mjs"
   }
 }
