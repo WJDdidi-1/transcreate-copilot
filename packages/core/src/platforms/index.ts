@@ -3,6 +3,12 @@ import { redditRule } from "./reddit";
 import type { PlatformId, PlatformRule } from "./types";
 import { xRule } from "./x";
 
+export {
+  getPlatformLengthLimits,
+  platformLengthLimits,
+  renderPlatformLengthLimits,
+} from "./limits";
+export type { PlatformLengthLimit } from "./limits";
 export { productHuntRule } from "./producthunt";
 export { redditRule } from "./reddit";
 export { platformIdSchema, platformRuleListSchema, platformRuleSchema } from "./types";

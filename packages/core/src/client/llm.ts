@@ -19,6 +19,12 @@ export interface LlmConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /**
+   * Local engines such as Ollama's OpenAI-compatible endpoint need no key.
+   * BYOK endpoints keep the default (`false`) and refuse to send a keyless
+   * request, so a missing key is still a clear configuration error there.
+   */
+  allowEmptyApiKey?: boolean;
   /** Request timeout in milliseconds. Defaults to 30 seconds. */
   timeoutMs?: number;
   /** Injection seam for tests; production always uses the native fetch. */
@@ -129,7 +135,7 @@ function resolveConfig(config: LlmConfig): LlmResult<ResolvedConfig> {
     };
   }
 
-  if (!apiKey) {
+  if (!apiKey && !config.allowEmptyApiKey) {
     return {
       ok: false,
       error: {
@@ -252,15 +258,19 @@ async function requestChatCompletion(
     body.temperature = options.temperature;
   }
 
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+
   let response: Response;
   try {
     response = await fetchImpl(chatCompletionsUrl(baseUrl), {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: JSON.stringify(body),
       signal: controller.signal,
     });

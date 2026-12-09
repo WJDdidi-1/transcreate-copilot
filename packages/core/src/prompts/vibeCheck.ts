@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getPlatformById, platformIdSchema } from "../platforms";
+import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms";
 import { renderPlatformContext } from "./platform-context";
 
 export const vibeCheckInputSchema = z.object({
@@ -78,6 +78,9 @@ export function buildVibeCheckPrompts(input: VibeCheckInput): {
     `Write vibe, subtext, and slang meanings in ${parsed.nativeLang}. Write replyAngles[].text in the language and register a real ${platform.name} member would use (normally English), and keep whyItWorks in ${parsed.nativeLang}.`,
     "",
     renderPlatformContext(platform),
+    "",
+    "Reply length and layout limits (the reply must be publishable as-is):",
+    renderPlatformLengthLimits(platform.id),
     "",
     "WHAT TO PRODUCE:",
     "- vibe: the emotional temperature and social mood, not a summary of the topic.",

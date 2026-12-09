@@ -8,12 +8,10 @@ import type {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 import { copyText } from "../lib/clipboard";
+import type { BridgePayload, DirectEngineId } from "../lib/engine-contract";
 import { insertIntoFocusedEditable, trackFocus } from "../lib/insert";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
-import {
-  DEFAULT_SETTINGS,
-  type PublicSettings,
-} from "../lib/settings";
+import { DEFAULT_SETTINGS, type PublicSettings } from "../lib/settings";
 
 interface ContentAppProps {
   platform: PlatformRule;
@@ -30,17 +28,30 @@ interface VibeState {
   text: string;
   loading: boolean;
   data?: VibeCheckResponse;
+  bridge?: BridgePayload;
+  reason?: string;
+  engine?: DirectEngineId | "bridge";
   error?: BackgroundError;
 }
 
 type Notice = { kind: "success" | "error"; message: string } | null;
 
 const INITIAL_SETTINGS: PublicSettings = {
+  mode: DEFAULT_SETTINGS.mode,
   baseUrl: DEFAULT_SETTINGS.baseUrl,
   model: DEFAULT_SETTINGS.model,
+  ollamaBaseUrl: DEFAULT_SETTINGS.ollamaBaseUrl,
+  ollamaModel: DEFAULT_SETTINGS.ollamaModel,
+  webAiTarget: DEFAULT_SETTINGS.webAiTarget,
   nativeLang: DEFAULT_SETTINGS.nativeLang,
   personaBio: DEFAULT_SETTINGS.personaBio,
   hasApiKey: false,
+};
+
+const ENGINE_LABELS: Record<DirectEngineId, string> = {
+  "browser-ai": "Chrome built-in AI",
+  ollama: "Ollama",
+  custom: "your API",
 };
 
 const TONES: { id: TranscreateTone; label: string }[] = [
@@ -78,6 +89,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   const [tone, setTone] = useState<TranscreateTone>("casual");
   const [context, setContext] = useState("");
   const [result, setResult] = useState<TranscreateResponse | null>(null);
+  const [bridge, setBridge] = useState<BridgePayload | null>(null);
+  const [bridgeReason, setBridgeReason] = useState<string | null>(null);
+  const [engine, setEngine] = useState<DirectEngineId | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<BackgroundError | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -256,21 +270,22 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     );
   }
 
+  function openBridgeWebAi(payload: BridgePayload) {
+    // Open synchronously from the click so the popup is not blocked, then copy
+    // the full prompt: providers without a prompt query need it pasted.
+    window.open(payload.url, "_blank", "noopener,noreferrer");
+    void handleCopy(payload.prompt, "bridge-prompt");
+    flashNotice(
+      "success",
+      payload.includedInQuery
+        ? `Opened ${payload.targetLabel} with the prompt prefilled. The full prompt is also copied.`
+        : `Opened ${payload.targetLabel}. The full prompt is copied — paste it into the chat box.`,
+    );
+  }
+
   async function runVibeCheck(text: string) {
     const trimmed = text.trim();
     if (!trimmed) {
-      return;
-    }
-
-    if (settingsReady && !settings.hasApiKey) {
-      setVibeState({
-        text: trimmed,
-        loading: false,
-        error: {
-          kind: "config",
-          message: "Add your API key in settings before running a vibe check.",
-        },
-      });
       return;
     }
 
@@ -284,11 +299,28 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       },
     });
 
-    if (response.ok) {
-      setVibeState({ text: trimmed, loading: false, data: response.data });
-    } else {
+    if (!response.ok) {
       setVibeState({ text: trimmed, loading: false, error: response.error });
+      return;
     }
+
+    if (response.data.kind === "result") {
+      setVibeState({
+        text: trimmed,
+        loading: false,
+        data: response.data.data,
+        engine: response.data.engine,
+      });
+      return;
+    }
+
+    setVibeState({
+      text: trimmed,
+      loading: false,
+      bridge: response.data.bridge,
+      reason: response.data.reason,
+      engine: "bridge",
+    });
   }
 
   function carryVibeIntoDrawer(data: VibeCheckResponse, text: string) {
@@ -300,26 +332,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     window.setTimeout(() => textareaRef.current?.focus(), 120);
   }
 
-  async function generate() {
-    const sourceText = draft.trim();
-    if (!sourceText || generating) {
-      return;
-    }
-
-    if (!settings.hasApiKey) {
-      setError({
-        kind: "config",
-        message: "Add your API key in settings before generating a transcreation.",
-      });
-      return;
-    }
-
-    setGenerating(true);
-    setError(null);
-    setResult(null);
-    setCopiedKey(null);
-
-    const input: TranscreateInput = {
+  function currentInput(sourceText: string): TranscreateInput {
+    return {
       sourceText,
       sourceLang: settings.nativeLang || "English",
       targetPlatform: platform.id,
@@ -327,15 +341,68 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       personaBio: settings.personaBio || undefined,
       contextSnippet: context || undefined,
     };
+  }
 
-    const response = await sendBackground({ type: "llm:transcreate", input });
+  async function generate() {
+    const sourceText = draft.trim();
+    if (!sourceText || generating) {
+      return;
+    }
+
+    setGenerating(true);
+    setError(null);
+    setResult(null);
+    setBridge(null);
+    setBridgeReason(null);
+    setEngine(null);
+    setCopiedKey(null);
+
+    const response = await sendBackground({
+      type: "llm:transcreate",
+      input: currentInput(sourceText),
+    });
     setGenerating(false);
 
-    if (response.ok) {
-      setResult(response.data);
+    if (!response.ok) {
+      setError(response.error);
+      return;
+    }
+
+    if (response.data.kind === "result") {
+      setResult(response.data.data);
+      setEngine(response.data.engine);
       window.setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }, 60);
+      return;
+    }
+
+    setBridge(response.data.bridge);
+    setBridgeReason(response.data.reason);
+  }
+
+  async function generateSuperPrompt() {
+    const sourceText = draft.trim();
+    if (!sourceText || generating) {
+      return;
+    }
+
+    setGenerating(true);
+    setError(null);
+    setResult(null);
+    setBridge(null);
+    setBridgeReason(null);
+    setEngine(null);
+
+    const response = await sendBackground({
+      type: "bridge:transcreate",
+      input: currentInput(sourceText),
+    });
+    setGenerating(false);
+
+    if (response.ok) {
+      setBridge(response.data);
+      setBridgeReason("Assembled locally from the platform rules and the anti-AI blacklist.");
     } else {
       setError(response.error);
     }
@@ -385,6 +452,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <p className="text-[11px] font-semibold text-white">Vibe check</p>
                 <p className="text-[10px] text-slate-500">
                   {platform.name} · decoded in {settings.nativeLang}
+                  {vibeState.engine && vibeState.engine !== "bridge"
+                    ? ` · ${ENGINE_LABELS[vibeState.engine]}`
+                    : ""}
                 </p>
               </div>
             </div>
@@ -412,11 +482,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 role="alert"
                 className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2.5 text-[11px] leading-relaxed text-rose-100"
               >
-                <p className="font-semibold">
-                  {vibeState.error.kind === "config"
-                    ? "API key needed"
-                    : "Vibe check failed"}
-                </p>
+                <p className="font-semibold">Vibe check failed</p>
                 <p className="mt-1 opacity-90">{describeError(vibeState.error)}</p>
                 {vibeState.error.details ? (
                   <p className="mt-1 max-h-20 overflow-y-auto break-words opacity-60">
@@ -441,6 +507,49 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
                   >
                     Open settings
+                  </button>
+                </div>
+              </div>
+            ) : vibeState.bridge ? (
+              <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-cyan-50">
+                <p className="font-semibold">No key needed — copy this prompt or open web AI</p>
+                <p className="mt-1 text-cyan-100/75">
+                  The vibe-check brief is assembled locally with the {platform.name} culture rules,
+                  blacklist, and reply limits. Open {vibeState.bridge.targetLabel}, then paste it.
+                </p>
+                {vibeState.reason ? (
+                  <p className="mt-1 text-[10px] text-cyan-100/50">{vibeState.reason}</p>
+                ) : null}
+                {!vibeState.bridge.includedInQuery ? (
+                  <p className="mt-1 text-[10px] text-cyan-100/50">
+                    The full prompt is copied to your clipboard; paste it into the chat box.
+                  </p>
+                ) : null}
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopy(vibeState.bridge!.prompt, "bridge-prompt");
+                    }}
+                    className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/15"
+                  >
+                    {copiedKey === "bridge-prompt" ? "Copied" : "Copy super prompt"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBridgeWebAi(vibeState.bridge!)}
+                    className="rounded-lg bg-gradient-to-r from-cyan-300 to-emerald-400 px-2.5 py-1 text-[10px] font-semibold text-ink-950 transition hover:brightness-110"
+                  >
+                    Open {vibeState.bridge.targetLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openSettings();
+                    }}
+                    className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
+                  >
+                    Settings
                   </button>
                 </div>
               </div>
@@ -595,27 +704,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-600 border-t-cyan-300" />
                 Loading your settings…
               </div>
-            ) : !settings.hasApiKey ? (
-              <div className="rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3.5">
-                <p className="text-[12px] font-semibold text-amber-100">Connect your own API key</p>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-amber-100/70">
-                  TransCreate is BYOK. Add an OpenAI-compatible base URL, key, and model in
-                  settings, then come back. Your key stays in{" "}
-                  <code className="rounded bg-black/30 px-1 py-0.5 font-mono text-[10px]">
-                    chrome.storage.local
-                  </code>
-                  .
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void openSettings();
-                  }}
-                  className="mt-3 w-full rounded-lg bg-gradient-to-r from-amber-300 to-orange-300 px-3 py-2 text-[11px] font-semibold text-amber-950 transition hover:brightness-110"
-                >
-                  Open settings
-                </button>
-              </div>
             ) : (
               <>
                 {context ? (
@@ -706,19 +794,76 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                     ) : null}
                     {generating ? `Transcreating for ${platform.name}…` : "Generate 3 variants"}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void generateSuperPrompt();
+                    }}
+                    disabled={generating || !draft.trim()}
+                    className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Generate key-free super prompt / open web AI
+                  </button>
                   <p className="text-center text-[9.5px] text-slate-600">
                     ⌘/Ctrl + Enter to generate · Alt+Shift+T to toggle
                   </p>
                 </form>
+
+                {bridge ? (
+                  <section className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-cyan-50">
+                    <p className="font-semibold">
+                      No key needed — copy this prompt or open web AI
+                    </p>
+                    <p className="mt-1 text-cyan-100/75">
+                      The full transcreation brief is assembled locally with {platform.name} culture,
+                      the anti-AI blacklist, tone, length limits, and the JSON contract. Open{" "}
+                      {bridge.targetLabel}, then paste it.
+                    </p>
+                    {bridgeReason ? (
+                      <p className="mt-1 text-[10px] text-cyan-100/50">{bridgeReason}</p>
+                    ) : null}
+                    {!bridge.includedInQuery ? (
+                      <p className="mt-1 text-[10px] text-cyan-100/50">
+                        The full prompt is copied to your clipboard; paste it into the chat box.
+                      </p>
+                    ) : null}
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleCopy(bridge.prompt, "bridge-prompt");
+                        }}
+                        className="rounded-lg bg-white/10 px-2.5 py-1 text-[10px] font-semibold text-white transition hover:bg-white/15"
+                      >
+                        {copiedKey === "bridge-prompt" ? "Copied" : "Copy super prompt"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openBridgeWebAi(bridge)}
+                        className="rounded-lg bg-gradient-to-r from-cyan-300 to-emerald-400 px-2.5 py-1 text-[10px] font-semibold text-ink-950 transition hover:brightness-110"
+                      >
+                        Open {bridge.targetLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void generate();
+                        }}
+                        disabled={generating || !draft.trim()}
+                        className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10 disabled:opacity-40"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  </section>
+                ) : null}
 
                 {error ? (
                   <div
                     role="alert"
                     className="rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2.5 text-[11px] leading-relaxed text-rose-100"
                   >
-                    <p className="font-semibold">
-                      {error.kind === "config" ? "API key needed" : "Transcreation failed"}
-                    </p>
+                    <p className="font-semibold">Transcreation failed</p>
                     <p className="mt-1 opacity-90">{describeError(error)}</p>
                     {error.details ? (
                       <p className="mt-1 max-h-24 overflow-y-auto break-words text-[10px] opacity-60">
@@ -769,6 +914,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       </p>
                       <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9px] text-slate-400">
                         {platform.name}
+                        {engine ? ` · ${ENGINE_LABELS[engine]}` : ""}
                       </span>
                     </div>
 
@@ -882,7 +1028,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           </div>
 
           <footer className="flex items-center justify-between border-t border-white/10 bg-white/[0.02] px-3.5 py-2 text-[9px] text-slate-600">
-            <span>BYOK · proxied by the extension</span>
+            <span>Zero-key first · key optional</span>
             <span>Alt+Shift+T</span>
           </footer>
         </div>

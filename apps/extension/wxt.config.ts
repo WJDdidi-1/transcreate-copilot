@@ -1,20 +1,26 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 
-// TransCreate Copilot is BYOK. The user can point it at any OpenAI-compatible
-// HTTPS endpoint (OpenAI, OpenRouter, Groq, a self-hosted gateway, ...), so the
-// background worker needs host access to arbitrary HTTPS origins to perform the
-// request without page-level CORS. Requests only ever go to the base URL saved
-// in chrome.storage.local; content scripts are still limited to the four site
-// patterns below.
+// Zero-key by default, with three engine families:
+//   1. Chrome built-in AI (on-device, no network, no key)
+//   2. Local Ollama (`http://localhost:11434/v1`, no key)
+//   3. A custom OpenAI-compatible endpoint (BYOK)
+//   4. A copy/open super-prompt bridge back to a web AI (no key, no network)
+//
+// Host permissions are deliberately limited to the origins that can actually
+// serve an engine: arbitrary HTTPS origins for user-supplied custom endpoints
+// (OpenAI, OpenRouter, Groq, a self-hosted gateway, an HTTPS Ollama host) and
+// plain localhost for the default Ollama daemon. Requests only ever go to the
+// base URL saved in chrome.storage.local; content scripts remain limited to
+// the four site patterns below.
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifest: {
     name: "TransCreate Copilot",
     description:
-      "Transcreate your draft into natural Reddit, X, and Product Hunt writing, and decode the vibe of foreign posts.",
+      "Transcreate your draft into natural Reddit, X, and Product Hunt writing, and decode the vibe of foreign posts. Works with no API key.",
     permissions: ["storage", "activeTab"],
-    host_permissions: ["https://*/*"],
+    host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
     commands: {
       "toggle-transcreate-drawer": {
         suggested_key: {

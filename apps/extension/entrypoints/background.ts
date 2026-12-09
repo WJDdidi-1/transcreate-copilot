@@ -1,5 +1,12 @@
-import { callTranscreate, callVibeCheck, testConnection } from "@transcreate/core";
+import { listOllamaModels, testConnection } from "@transcreate/core";
 import { browser } from "wxt/browser";
+import {
+  buildTranscreateBridge,
+  buildVibeBridge,
+  generateTranscreate,
+  generateVibeCheck,
+  getEngineStatus,
+} from "../lib/engines";
 import {
   type BackgroundMessage,
   type BackgroundRequest,
@@ -31,12 +38,38 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
 
     case "llm:transcreate": {
       const settings = await loadSettings();
-      return callTranscreate(toLlmConfig(settings), request.input);
+      return { ok: true, data: await generateTranscreate(settings, request.input) };
     }
 
     case "llm:vibe": {
       const settings = await loadSettings();
-      return callVibeCheck(toLlmConfig(settings), request.input);
+      return { ok: true, data: await generateVibeCheck(settings, request.input) };
+    }
+
+    case "bridge:transcreate": {
+      const settings = await loadSettings();
+      return { ok: true, data: buildTranscreateBridge(settings, request.input) };
+    }
+
+    case "bridge:vibe": {
+      const settings = await loadSettings();
+      return { ok: true, data: buildVibeBridge(settings, request.input) };
+    }
+
+    case "ollama:models": {
+      const settings = await loadSettings();
+      const listed = await listOllamaModels({
+        baseUrl: request.baseUrl || settings.ollamaBaseUrl,
+      });
+      if (!listed.ok) {
+        return { ok: false, error: listed.error };
+      }
+      return { ok: true, data: listed.data };
+    }
+
+    case "engines:status": {
+      const settings = await loadSettings();
+      return { ok: true, data: await getEngineStatus(settings) };
     }
 
     case "ui:open-settings":

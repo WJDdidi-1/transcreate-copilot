@@ -249,6 +249,19 @@ describe("callTranscreate", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("allows keyless local endpoints such as Ollama when explicitly enabled", async () => {
+    const fetchMock = mockFetch(async () => jsonResponse(completion(JSON.stringify(transcreateFixture))));
+
+    const result = await callTranscreate(
+      configWith(fetchMock, { apiKey: "", allowEmptyApiKey: true }),
+      transcreateInput,
+    );
+
+    expect(result.ok).toBe(true);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
   it("rejects invalid input before calling the API", async () => {
     const fetchMock = mockFetch(async () => jsonResponse(completion("{}")));
     const result = await callTranscreate(configWith(fetchMock), {

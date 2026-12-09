@@ -1,12 +1,14 @@
 import type {
   ConnectionTestResult,
   LlmErrorKind,
+  OllamaModel,
   TranscreateInput,
   TranscreateResponse,
   VibeCheckInput,
   VibeCheckResponse,
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
+import type { BridgePayload, EngineStatus, GenerateOutcome } from "./engine-contract";
 import type { ExtensionSettings, PublicSettings } from "./settings";
 
 export interface BackgroundError {
@@ -21,6 +23,11 @@ export type BackgroundResponse<T> =
   | { ok: true; data: T }
   | { ok: false; error: BackgroundError };
 
+export interface OllamaModelsData {
+  baseUrl: string;
+  models: OllamaModel[];
+}
+
 export type BackgroundRequest =
   | { type: "settings:get" }
   | { type: "settings:public" }
@@ -28,6 +35,10 @@ export type BackgroundRequest =
   | { type: "llm:test"; settings: ExtensionSettings }
   | { type: "llm:transcreate"; input: TranscreateInput }
   | { type: "llm:vibe"; input: VibeCheckInput }
+  | { type: "bridge:transcreate"; input: TranscreateInput }
+  | { type: "bridge:vibe"; input: VibeCheckInput }
+  | { type: "ollama:models"; baseUrl?: string }
+  | { type: "engines:status" }
   | { type: "ui:open-settings" };
 
 export interface BackgroundDataMap {
@@ -35,8 +46,12 @@ export interface BackgroundDataMap {
   "settings:public": PublicSettings;
   "settings:save": ExtensionSettings;
   "llm:test": ConnectionTestResult;
-  "llm:transcreate": TranscreateResponse;
-  "llm:vibe": VibeCheckResponse;
+  "llm:transcreate": GenerateOutcome<TranscreateResponse>;
+  "llm:vibe": GenerateOutcome<VibeCheckResponse>;
+  "bridge:transcreate": BridgePayload;
+  "bridge:vibe": BridgePayload;
+  "ollama:models": OllamaModelsData;
+  "engines:status": EngineStatus;
   "ui:open-settings": null;
 }
 

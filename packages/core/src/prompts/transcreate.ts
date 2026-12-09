@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getPlatformById, platformIdSchema } from "../platforms";
+import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms";
 import { renderPlatformContext } from "./platform-context";
 
 export const transcreateToneSchema = z.enum(["casual", "technical", "storytelling"]);
@@ -106,6 +106,8 @@ export function buildTranscreatePrompts(input: TranscreateInput): {
     `TASK: Transcreate the ${parsed.sourceLang} draft below into three publish-ready ${platform.name} variants.`,
     "",
     renderPlatformContext(platform),
+    "",
+    renderPlatformLengthLimits(platform.id),
     "",
     "TONE FOR THIS RUN:",
     `${parsed.tone}: ${TONE_GUIDANCE[parsed.tone]}`,
