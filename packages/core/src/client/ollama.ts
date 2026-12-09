@@ -1,4 +1,4 @@
-import type { LlmError, LlmResult } from "./llm";
+import type { LlmError, LlmResult } from "./llm.js";
 
 /** Ollama's default OpenAI-compatible base URL. No API key is used. */
 export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";

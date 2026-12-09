@@ -29,6 +29,9 @@ of this community write here, and what would get them downvoted?" Optimize for t
    assumptions you are making.
 6. **Prefer specifics over adjectives.** A number, a failed attempt, a stack name, or a concrete
    moment is worth more than three superlatives.
+7. **Choose the register before the tone.** A changelog, an issue reply, a launch post, and a
+   comment are four different voices. Read `references/writing-voice.md` when the medium is not a
+   plain launch post, or when abbreviations and slang are in play.
 
 ## Workflow
 
@@ -56,6 +59,7 @@ Read the relevant reference before drafting:
 - Reddit → `references/reddit-rules.md`
 - X / Twitter → `references/x-rules.md`
 - Product Hunt → `references/producthunt-rules.md`
+- Voice, register, abbreviations, slang, and launch/reply templates → `references/writing-voice.md`
 - Any platform → `references/anti-ai-blacklist.md`
 
 Extract the **five constraints that matter most for this draft**, for example:

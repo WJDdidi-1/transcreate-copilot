@@ -14,8 +14,8 @@ export {
   resolvePlatform,
   resolvePlatformFromUrl,
   xRule,
-} from "./platforms";
-export type { PlatformId, PlatformLengthLimit, PlatformRule } from "./platforms";
+} from "./platforms/index.js";
+export type { PlatformId, PlatformLengthLimit, PlatformRule } from "./platforms/index.js";
 
 export {
   buildTranscreatePrompts,
@@ -26,14 +26,25 @@ export {
   transcreateResponseSchema,
   transcreateToneSchema,
   transcreateVariantSchema,
-} from "./prompts/transcreate";
-export type {
+} from "./prompts/transcreate.js";export type {
   DetectedAiCliche,
   TranscreateInput,
   TranscreateResponse,
   TranscreateTone,
   TranscreateVariant,
-} from "./prompts/transcreate";
+} from "./prompts/transcreate.js";
+
+export {
+  ALL_BANNED_PHRASES,
+  REGISTER_GUIDANCE,
+  renderWritingVoiceGuidance,
+  scanBannedPhrases,
+  WEAK_VERB_SUBSTITUTIONS,
+  WRITING_VOICE_BANNED_PHRASES,
+  WRITING_VOICE_STRUCTURE_NOTES,
+  WRITING_VOICE_TONE_GUIDANCE,
+} from "./prompts/writing-voice.js";
+export type { BannedPhraseHit } from "./prompts/writing-voice.js";
 
 export {
   buildVibeCheckPrompts,
@@ -41,13 +52,13 @@ export {
   slangEntrySchema,
   vibeCheckInputSchema,
   vibeCheckResponseSchema,
-} from "./prompts/vibeCheck";
+} from "./prompts/vibeCheck.js";
 export type {
   ReplyAngle,
   SlangEntry,
   VibeCheckInput,
   VibeCheckResponse,
-} from "./prompts/vibeCheck";
+} from "./prompts/vibeCheck.js";
 
 export {
   buildTranscreateSuperPrompt,
@@ -58,17 +69,17 @@ export {
   isWebAiTargetId,
   MAX_WEB_AI_QUERY_LENGTH,
   WEB_AI_TARGETS,
-} from "./prompts/superPrompt";
+} from "./prompts/superPrompt.js";
 export type {
   SuperPrompt,
   SuperPromptKind,
   WebAiTarget,
   WebAiTargetId,
   WebAiUrl,
-} from "./prompts/superPrompt";
+} from "./prompts/superPrompt.js";
 
-export { extractJson, parseModelJson } from "./client/json";
-export type { JsonExtractionResult, ModelJsonError, ModelJsonResult } from "./client/json";
+export { extractJson, parseModelJson } from "./client/json.js";
+export type { JsonExtractionResult, ModelJsonError, ModelJsonResult } from "./client/json.js";
 
 export {
   callTranscreate,
@@ -76,26 +87,26 @@ export {
   chatCompletionsUrl,
   DEFAULT_TIMEOUT_MS,
   testConnection,
-} from "./client/llm";
+} from "./client/llm.js";
 export type {
   ConnectionTestResult,
   LlmConfig,
   LlmError,
   LlmErrorKind,
   LlmResult,
-} from "./client/llm";
+} from "./client/llm.js";
 
 export {
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_OLLAMA_TIMEOUT_MS,
   listOllamaModels,
   ollamaTagsUrl,
-} from "./client/ollama";
+} from "./client/ollama.js";
 export type {
   ListOllamaModelsOptions,
   OllamaModel,
   OllamaModelList,
-} from "./client/ollama";
+} from "./client/ollama.js";
 
 export {
   checkBrowserAiAvailability,
@@ -103,7 +114,7 @@ export {
   getBrowserAiModel,
   transcreateWithBrowserAi,
   vibeCheckWithBrowserAi,
-} from "./client/browserAi";
+} from "./client/browserAi.js";
 export type {
   BrowserAiAvailability,
   BrowserAiCreateOptions,
@@ -113,4 +124,4 @@ export type {
   BrowserAiResult,
   BrowserAiSession,
   BrowserAiStatus,
-} from "./client/browserAi";
+} from "./client/browserAi.js";

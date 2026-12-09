@@ -1,4 +1,4 @@
-import type { PlatformId } from "./types";
+import type { PlatformId } from "./types.js";
 
 /**
  * Human-readable hard limits that a native post must respect.

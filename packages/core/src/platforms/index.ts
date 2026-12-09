@@ -1,19 +1,19 @@
-import { productHuntRule } from "./producthunt";
-import { redditRule } from "./reddit";
-import type { PlatformId, PlatformRule } from "./types";
-import { xRule } from "./x";
+import { productHuntRule } from "./producthunt.js";
+import { redditRule } from "./reddit.js";
+import type { PlatformId, PlatformRule } from "./types.js";
+import { xRule } from "./x.js";
 
 export {
   getPlatformLengthLimits,
   platformLengthLimits,
   renderPlatformLengthLimits,
-} from "./limits";
-export type { PlatformLengthLimit } from "./limits";
-export { productHuntRule } from "./producthunt";
-export { redditRule } from "./reddit";
-export { platformIdSchema, platformRuleListSchema, platformRuleSchema } from "./types";
-export type { PlatformId, PlatformRule } from "./types";
-export { xRule } from "./x";
+} from "./limits.js";
+export type { PlatformLengthLimit } from "./limits.js";
+export { productHuntRule } from "./producthunt.js";
+export { redditRule } from "./reddit.js";
+export { platformIdSchema, platformRuleListSchema, platformRuleSchema } from "./types.js";
+export type { PlatformId, PlatformRule } from "./types.js";
+export { xRule } from "./x.js";
 
 /** The canonical rule registry. Order only matters for overlapping host patterns. */
 export const platformRules: readonly PlatformRule[] = [redditRule, xRule, productHuntRule];

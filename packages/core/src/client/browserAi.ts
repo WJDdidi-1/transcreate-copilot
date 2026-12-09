@@ -5,15 +5,15 @@ import {
   transcreateResponseSchema,
   type TranscreateInput,
   type TranscreateResponse,
-} from "../prompts/transcreate";
+} from "../prompts/transcreate.js";
 import {
   buildVibeCheckPrompts,
   vibeCheckInputSchema,
   vibeCheckResponseSchema,
   type VibeCheckInput,
   type VibeCheckResponse,
-} from "../prompts/vibeCheck";
-import { parseModelJson } from "./json";
+} from "../prompts/vibeCheck.js";
+import { parseModelJson } from "./json.js";
 
 /**
  * Minimal structural types for Chrome's built-in AI `LanguageModel` API.

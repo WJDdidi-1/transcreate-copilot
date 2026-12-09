@@ -2,8 +2,8 @@ import {
   buildTranscreatePrompts,
   transcreateInputSchema,
   type TranscreateInput,
-} from "./transcreate";
-import { buildVibeCheckPrompts, vibeCheckInputSchema, type VibeCheckInput } from "./vibeCheck";
+} from "./transcreate.js";
+import { buildVibeCheckPrompts, vibeCheckInputSchema, type VibeCheckInput } from "./vibeCheck.js";
 
 export type SuperPromptKind = "transcreate" | "vibe";
 

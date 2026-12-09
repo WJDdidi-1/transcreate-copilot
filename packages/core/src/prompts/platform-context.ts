@@ -1,4 +1,4 @@
-import type { PlatformRule } from "../platforms";
+import type { PlatformRule } from "../platforms/index.js";
 
 export function formatRuleList(items: readonly string[]): string {
   return items.map((item, index) => `${index + 1}. ${item}`).join("\n");

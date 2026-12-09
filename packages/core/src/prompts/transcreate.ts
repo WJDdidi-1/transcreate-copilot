@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms";
-import { renderPlatformContext } from "./platform-context";
+import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms/index.js";
+import { renderPlatformContext } from "./platform-context.js";
+import { renderWritingVoiceGuidance } from "./writing-voice.js";
 
 export const transcreateToneSchema = z.enum(["casual", "technical", "storytelling"]);
 export type TranscreateTone = z.infer<typeof transcreateToneSchema>;
@@ -46,7 +47,7 @@ export const TONE_GUIDANCE: Record<TranscreateTone, string> = {
     "A small, true-feeling narrative: a specific moment of friction, what you tried, where it broke, and what changed. Keep the arc tight and resist adding a moral or a pitch at the end.",
 };
 
-export { formatRuleList } from "./platform-context";
+export { formatRuleList } from "./platform-context.js";
 
 const RESPONSE_CONTRACT = `Return exactly one JSON object, with no markdown fences and no prose outside it:
 {
@@ -82,6 +83,7 @@ export function buildTranscreatePrompts(input: TranscreateInput): {
     "You understand that literal translation preserves grammar but loses status, humor, subtext, and social risk. You remove translationese, LinkedIn voice, and generic AI marketing cadence.",
     "You are fluent in English internet culture and in the source language. You notice when a claim that is modest in the source becomes boastful in English, when formality reads as distance, and when a Chinese-style four-character phrase becomes empty abstraction.",
     `You are writing for ${platform.name}. Its unwritten rules are binding constraints, not suggestions.`,
+    renderWritingVoiceGuidance(),
     "Never invent facts, metrics, customers, or personal experiences that are not present in the source or persona context.",
     "Return strict JSON only. Do not wrap it in a code fence. Do not add commentary.",
   ].join(" ");

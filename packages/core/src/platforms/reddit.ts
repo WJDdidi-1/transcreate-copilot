@@ -1,4 +1,4 @@
-import type { PlatformRule } from "./types";
+import type { PlatformRule } from "./types.js";
 
 export const redditRule = {
   id: "reddit",

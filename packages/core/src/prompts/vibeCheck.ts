@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms";
-import { renderPlatformContext } from "./platform-context";
+import { getPlatformById, platformIdSchema, renderPlatformLengthLimits } from "../platforms/index.js";
+import { renderPlatformContext } from "./platform-context.js";
 
 export const vibeCheckInputSchema = z.object({
   foreignText: z.string().trim().min(1, "foreignText must not be empty"),
