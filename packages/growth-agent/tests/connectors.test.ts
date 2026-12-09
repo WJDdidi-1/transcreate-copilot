@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import {
+  createGithubIssue,
+  pollMentions,
+  postThread,
+  postTweet,
+  publishDevtoArticle,
+  submitRedditPost,
+} from "../src";
+import type { FetchLike } from "../src";
+
+interface MockResponse {
+  status?: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+function mockFetch(responses: MockResponse[]): {
+  fetchImpl: FetchLike;
+  calls: Array<{ url: string; init: RequestInit }>;
+} {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  let index = 0;
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    calls.push({ url, init: init ?? {} });
+    const response = responses[Math.min(index, responses.length - 1)] ?? {};
+    index += 1;
+    return new Response(JSON.stringify(response.body ?? {}), {
+      status: response.status ?? 200,
+      headers: { "Content-Type": "application/json", ...(response.headers ?? {}) },
+    });
+  }) as FetchLike;
+  return { fetchImpl, calls };
+}
+
+const xConfig = {
+  apiKey: "key",
+  apiSecret: "secret",
+  accessToken: "token",
+  accessTokenSecret: "token-secret",
+};
+
+describe("X connector", () => {
+  it("shapes a tweet with OAuth 1.0a and JSON body", async () => {
+    const { fetchImpl, calls } = mockFetch([{ body: { data: { id: "1", text: "hello" } } }]);
+    const result = await postTweet(xConfig, "hello", { fetchImpl });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data).toEqual({ id: "1", text: "hello" });
+    }
+    expect(calls[0]?.url).toBe("https://api.x.com/2/tweets");
+    expect(calls[0]?.init.method).toBe("POST");
+    const headers = new Headers(calls[0]?.init.headers);
+    expect(headers.get("Authorization")?.startsWith("OAuth ")).toBe(true);
+    expect(headers.get("Authorization")).toContain("oauth_signature=");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ text: "hello" });
+  });
+
+  it("does not call fetch in DRY_RUN", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const result = await postTweet(xConfig, "hello", { dryRun: true, fetchImpl });
+    expect(result.ok).toBe(true);
+    expect(result.dryRun).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("chains a thread as replies to the previous tweet", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      { body: { data: { id: "1", text: "one" } } },
+      { body: { data: { id: "2", text: "two" } } },
+    ]);
+    const result = await postThread(xConfig, ["one", "two"], { fetchImpl });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.map((tweet) => tweet.id)).toEqual(["1", "2"]);
+    }
+    expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
+      text: "two",
+      reply: { in_reply_to_tweet_id: "1" },
+    });
+  });
+
+  it("returns a readable error for missing credentials", async () => {
+    const result = await postTweet(
+      { apiKey: "", apiSecret: "", accessToken: "", accessTokenSecret: "" },
+      "hello",
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MISSING_CREDENTIALS");
+    }
+  });
+
+  it("shapes mention polling with fields and since_id", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      {
+        body: {
+          data: [{ id: "9", text: "nice", author_id: "42", created_at: "2026-12-09T00:00:00Z" }],
+        },
+      },
+    ]);
+    const result = await pollMentions(
+      { ...xConfig, userId: "42", bearerToken: "bearer" },
+      { sinceId: "8", fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    const url = calls[0]?.url ?? "";
+    expect(url).toContain("https://api.x.com/2/users/42/mentions?");
+    expect(url).toContain("since_id=8");
+    expect(url).toContain("tweet.fields=created_at%2Cauthor_id");
+    expect(new Headers(calls[0]?.init.headers).get("Authorization")).toBe("Bearer bearer");
+  });
+});
+
+describe("Reddit connector", () => {
+  it("exchanges the password grant then submits a self post", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      { body: { access_token: "reddit-token", token_type: "bearer" } },
+      { body: { json: { errors: [], data: { id: "abc", url: "https://reddit.com/r/test/abc" } } } },
+    ]);
+    const config = {
+      clientId: "id",
+      clientSecret: "secret",
+      username: "user",
+      password: "pass",
+      userAgent: "test-agent",
+      subreddit: "SideProject",
+    };
+    const result = await submitRedditPost(
+      config,
+      { subreddit: "SideProject", title: "A title", kind: "self", text: "Body" },
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.url).toBe("https://www.reddit.com/api/v1/access_token");
+    expect(new Headers(calls[0]?.init.headers).get("Authorization")).toMatch(/^Basic /);
+
+    const submit = calls[1];
+    expect(submit?.url).toBe("https://oauth.reddit.com/api/submit");
+    expect(new Headers(submit?.init.headers).get("Authorization")).toBe("Bearer reddit-token");
+    const body = new URLSearchParams(String(submit?.init.body));
+    expect(body.get("sr")).toBe("SideProject");
+    expect(body.get("title")).toBe("A title");
+    expect(body.get("kind")).toBe("self");
+    expect(body.get("text")).toBe("Body");
+  });
+
+  it("skips the token exchange in DRY_RUN", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const result = await submitRedditPost(
+      {
+        clientId: "id",
+        clientSecret: "secret",
+        username: "user",
+        password: "pass",
+        userAgent: "ua",
+        subreddit: "test",
+      },
+      { subreddit: "test", title: "t", kind: "self", text: "b" },
+      { dryRun: true, fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(result.dryRun).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("Dev.to connector", () => {
+  it("publishes with the api-key header and article envelope", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      { body: { id: 11, url: "https://dev.to/x/y", title: "Title" } },
+    ]);
+    const result = await publishDevtoArticle(
+      { apiKey: "dev-key" },
+      { title: "Title", bodyMarkdown: "Body", tags: ["opensource"], published: false },
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.url).toBe("https://dev.to/api/articles");
+    expect(new Headers(calls[0]?.init.headers).get("api-key")).toBe("dev-key");
+    const body = JSON.parse(String(calls[0]?.init.body)) as {
+      article: { title: string; body_markdown: string; published: boolean };
+    };
+    expect(body.article.title).toBe("Title");
+    expect(body.article.body_markdown).toBe("Body");
+    expect(body.article.published).toBe(false);
+  });
+});
+
+describe("GitHub connector", () => {
+  it("creates an issue with the Auto-Feedback label", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      { body: { number: 12, html_url: "https://github.com/o/r/issues/12" } },
+    ]);
+    const result = await createGithubIssue(
+      { token: "gh", repo: "o/r" },
+      { title: "[Auto-Feedback] bug", body: "details" },
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.url).toBe("https://api.github.com/repos/o/r/issues");
+    expect(new Headers(calls[0]?.init.headers).get("Authorization")).toBe("Bearer gh");
+    const body = JSON.parse(String(calls[0]?.init.body)) as { labels: string[] };
+    expect(body.labels).toEqual(["[Auto-Feedback]"]);
+  });
+
+  it("maps HTTP failures to a typed error", async () => {
+    const { fetchImpl } = mockFetch([{ status: 422, body: { message: "Validation Failed" } }]);
+    const result = await createGithubIssue(
+      { token: "gh", repo: "o/r" },
+      { title: "x", body: "y" },
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("HTTP_ERROR");
+      expect(result.error.status).toBe(422);
+      expect(result.error.message).toBe("Validation Failed");
+    }
+  });
+});

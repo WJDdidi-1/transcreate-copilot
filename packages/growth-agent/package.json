@@ -1,0 +1,39 @@
+{
+  "name": "@transcreate/growth-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Launch-copy generation and feedback-loop agent for TransCreate Copilot: X, Reddit, Dev.to, and GitHub connectors with dry-run-first safety.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "tsc -p tsconfig.build.json",
+    "campaign": "node dist/campaigns/launch-v0.1.js",
+    "poll": "node dist/cli/poll.js",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@transcreate/core": "workspace:*",
+    "@transcreate/quota-router": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
