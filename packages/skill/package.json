@@ -1,0 +1,16 @@
+{
+  "name": "@transcreate/skill",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source Agent Skill for cross-cultural transcreation on Reddit, X, and Product Hunt.",
+  "license": "MIT",
+  "files": [
+    "transcreate-social",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "node -e \"console.log('@transcreate/skill: Markdown-only package; nothing to typecheck.')\"",
+    "test": "node -e \"console.log('@transcreate/skill: no runtime code, so no automated tests; the skill is reviewed as prose.')\"",
+    "build": "node -e \"console.log('@transcreate/skill: Markdown-only package; no build step required.')\""
+  }
+}
