@@ -287,7 +287,13 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   }
 
   return (
-    <div className={variant === "popup" ? "w-[400px]" : "min-h-screen w-full"}>
+    <div
+      className={
+        variant === "popup"
+          ? "w-[400px] bg-ink-950"
+          : "min-h-screen w-full bg-ink-950 text-slate-100"
+      }
+    >
       <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-2xl px-6 py-10"}>
         <header className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

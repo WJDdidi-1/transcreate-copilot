@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
-import SettingsPage from "../../components/SettingsPage";
+import PopupSettings from "../../components/PopupSettings";
 import "../../styles/globals.css";
 
 const container = document.getElementById("root");
 if (container) {
-  createRoot(container).render(<SettingsPage variant="popup" />);
+  createRoot(container).render(<PopupSettings />);
 }

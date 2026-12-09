@@ -2,7 +2,11 @@ import { resolvePlatform } from "@transcreate/core";
 import { createRoot } from "react-dom/client";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import ContentApp from "../components/ContentApp";
-import "../styles/globals.css";
+// `?inline` makes Vite hand us the fully compiled Tailwind/global stylesheet as
+// a string. We pass it to createShadowRootUi below, so WXT writes a <style>
+// element directly inside the shadow root during mount. Nothing is fetched over
+// the network at runtime, and nothing is injected into the host page's light DOM.
+import contentStyles from "../styles/globals.css?inline";
 
 export default defineContentScript({
   // Intentionally limited to the four supported communities. The extension does
@@ -14,7 +18,6 @@ export default defineContentScript({
     "*://*.twitter.com/*",
     "*://*.producthunt.com/*",
   ],
-  cssInjectionMode: "ui",
   runAt: "document_idle",
   async main(ctx) {
     const platform = resolvePlatform(window.location.href);
@@ -28,6 +31,10 @@ export default defineContentScript({
       alignment: "bottom-right",
       zIndex: 2_147_483_647,
       isolateEvents: true,
+      // The shadow root owns every style the UI needs: Tailwind preflight,
+      // theme variables and all component classes are in this string. The host
+      // page can use any reset, font or CSS framework without leaking in.
+      css: contentStyles,
       onMount(container, _shadow, shadowHost) {
         const root = createRoot(container);
         root.render(<ContentApp platform={platform} shadowHost={shadowHost} />);
