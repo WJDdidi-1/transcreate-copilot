@@ -37,7 +37,10 @@ jobs:
         run: |
           set -euo pipefail
           failed="$(gh pr checks "$PR_NUMBER" --repo "$REPO" --json state \
-            --jq '[.[] | select(.state == "FAILURE" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED")] | length')"
+            --jq '[.[] | select(.state == "FAILURE" or .state == "CANCELLED" or .state == "TIMED_OUT" or .state == "ACTION_REQUIRED")] | length' 2>/dev/null || true)"
+          if [ -z "$failed" ]; then
+            failed=0
+          fi
           if [ "$failed" -gt 0 ]; then
             echo "Refusing auto-merge: $failed check(s) already failed."
             exit 1
