@@ -1,0 +1,80 @@
+import type {
+  ConnectionTestResult,
+  LlmErrorKind,
+  TranscreateInput,
+  TranscreateResponse,
+  VibeCheckInput,
+  VibeCheckResponse,
+} from "@transcreate/core";
+import { browser } from "wxt/browser";
+import type { ExtensionSettings, PublicSettings } from "./settings";
+
+export interface BackgroundError {
+  kind: LlmErrorKind | "unsupported" | "unknown";
+  message: string;
+  status?: number;
+  details?: string;
+  retryable?: boolean;
+}
+
+export type BackgroundResponse<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: BackgroundError };
+
+export type BackgroundRequest =
+  | { type: "settings:get" }
+  | { type: "settings:public" }
+  | { type: "settings:save"; settings: ExtensionSettings }
+  | { type: "llm:test"; settings: ExtensionSettings }
+  | { type: "llm:transcreate"; input: TranscreateInput }
+  | { type: "llm:vibe"; input: VibeCheckInput }
+  | { type: "ui:open-settings" };
+
+export interface BackgroundDataMap {
+  "settings:get": ExtensionSettings;
+  "settings:public": PublicSettings;
+  "settings:save": ExtensionSettings;
+  "llm:test": ConnectionTestResult;
+  "llm:transcreate": TranscreateResponse;
+  "llm:vibe": VibeCheckResponse;
+  "ui:open-settings": null;
+}
+
+export type BackgroundMessage =
+  | { type: "transcreate:toggle-drawer" }
+  | { type: "transcreate:open-drawer" };
+
+function unknownError(message: string): BackgroundResponse<never> {
+  return {
+    ok: false,
+    error: { kind: "unknown", message },
+  };
+}
+
+/** Typed wrapper around runtime messaging with a readable fallback. */
+export async function sendBackground<K extends keyof BackgroundDataMap>(
+  request: Extract<BackgroundRequest, { type: K }>,
+): Promise<BackgroundResponse<BackgroundDataMap[K]>> {
+  try {
+    const response = (await browser.runtime.sendMessage(request)) as
+      | BackgroundResponse<BackgroundDataMap[K]>
+      | undefined;
+
+    if (!response) {
+      return unknownError(
+        "The extension background worker did not respond. Reload the extension and try again.",
+      );
+    }
+    return response;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return unknownError(
+      `Could not reach the extension background worker: ${message}. Reload the extension and try again.`,
+    );
+  }
+}
+
+export function describeError(error: BackgroundError): string {
+  const status = error.status !== undefined ? ` (HTTP ${error.status})` : "";
+  return `${error.message}${status}`;
+}
