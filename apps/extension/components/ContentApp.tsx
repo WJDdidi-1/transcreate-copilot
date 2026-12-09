@@ -1,9 +1,10 @@
-import type {
-  PlatformRule,
-  TranscreateInput,
-  TranscreateResponse,
-  TranscreateTone,
-  VibeCheckResponse,
+import {
+  languageNativeName,
+  type PlatformRule,
+  type TranscreateInput,
+  type TranscreateResponse,
+  type TranscreateTone,
+  type VibeCheckResponse,
 } from "@transcreate/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
@@ -224,6 +225,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   const toneTouched = useRef(false);
 
   const mode = platformMode(platform, t);
+  // Display the language in its own script inside the UI; prompts keep the
+  // English name (`nativeLangName`) because the model instructions are English.
+  const nativeLabel = languageNativeName(settings.nativeLang);
 
   const refreshSettings = useCallback(async () => {
     const response = await sendBackground({ type: "settings:public" });
@@ -708,7 +712,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold leading-tight text-white">{t("vibe.title")}</p>
                 <p className="truncate text-[9px] text-slate-500">
-                  {platform.name} · {settings.nativeLangName}
+                  {platform.name} · {nativeLabel}
                   {vibeState.engine ? ` · ${engineLabel(t, vibeState.engine)}` : ""}
                 </p>
               </div>
@@ -1004,7 +1008,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       htmlFor="tc-draft"
                       className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-slate-500"
                     >
-                      {t("drawer.draftLabel", { language: settings.nativeLangName })}
+                      {t("drawer.draftLabel", { language: nativeLabel })}
                     </label>
                     <span className="text-[9px] text-slate-600">
                       {t("drawer.chars", { count: draft.length })}
@@ -1023,7 +1027,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       }
                     }}
                     placeholder={t("drawer.placeholder", {
-                      language: settings.nativeLangName,
+                      language: nativeLabel,
                       platform: platform.name,
                     })}
                     className="tc-scroll w-full resize-y rounded-xl border border-white/10 bg-ink-900/80 px-3 py-2.5 text-[12px] leading-relaxed text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/10"
