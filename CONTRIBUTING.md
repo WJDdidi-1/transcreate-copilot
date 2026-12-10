@@ -4,7 +4,7 @@ Thanks for helping make cross-cultural writing less robotic. This repository is 
 with three active deliverables:
 
 - `packages/core` — the deterministic cross-cultural rules engine (`@transcreate/core`).
-- `packages/mcp-server` — the stdio MCP server (`@transcreate/mcp-server`).
+- `packages/mcp-server` — the stdio MCP server (`transcreate-mcp-server`).
 - `packages/skill` — the open-source Agent Skill for local coding agents.
 
 The old Chrome extension lives in `archive/extension` for history only. It is not part of the
@@ -29,7 +29,7 @@ in-memory transport and temporary persona directories.
 pnpm -r typecheck        # strict TypeScript across core and mcp-server
 pnpm -r test             # Vitest for core, MCP tools, and the MCP transport
 pnpm -r build            # builds core, then mcp-server with the transcreate-mcp bin
-pnpm --filter @transcreate/mcp-server test
+pnpm --filter transcreate-mcp-server test
 ```
 
 Smoke test the stdio server after a build:
@@ -45,7 +45,7 @@ import. It is a pure rule/prompt library and may be bundled into other hosts. Us
 `AbortController`, and standard Web APIs only. If you need a Node API in a test, inject a fake
 instead of importing one.
 
-### `@transcreate/mcp-server` constraints
+### `transcreate-mcp-server` constraints
 
 - Zero external LLM API calls. All logic is deterministic and local; the host agent supplies the
   model.

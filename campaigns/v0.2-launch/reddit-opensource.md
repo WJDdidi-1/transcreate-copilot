@@ -10,7 +10,7 @@ TransCreate Copilot is my attempt to separate the writing problem from the produ
 
 Platform rules are data: community culture, banned phrases, structure, and red flags for Reddit, Hacker News, X, Product Hunt, and Dev.to. The prompt pipeline renders those rules and validates the model's JSON response with zod.
 
-**2. A stdio MCP server (@transcreate/mcp-server)**
+**2. A stdio MCP server (transcreate-mcp-server)**
 
 Four tools on the official @modelcontextprotocol/sdk: audit_social_post, get_platform_playbook, decode_thread_vibe, and manage_creator_persona. It calls no external LLM API. The host agent supplies the model; the server is deterministic and local.
 
@@ -24,7 +24,7 @@ Known limits, plainly:
 
 - Five platforms, not every community. Adding one means adding rules and tests.
 - The rules are opinionated and English-centric. A native speaker can still find phrasing the linter misses.
-- The MCP server runs from the repo today; the npm package is `@transcreate/mcp-server`.
+- The MCP server runs from the repo today; the npm package is `transcreate-mcp-server`.
 
 The Chrome extension is archived in the repo. It was heavy and fragile; the rules were the valuable part.
 

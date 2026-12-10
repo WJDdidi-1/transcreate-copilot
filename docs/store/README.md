@@ -2,7 +2,7 @@
 
 > **This folder is historical material for the archived Chrome extension
 > (`archive/extension`). It is not an active deliverable.** The active project is the
-> `transcreate-social` Skill plus the `@transcreate/mcp-server` stdio server. Do not submit this
+> `transcreate-social` Skill plus the `transcreate-mcp-server` stdio server. Do not submit this
 > listing or claim these permissions for the current project.
 
 Everything here was needed to publish **TransCreate Copilot 0.1.0** to the Chrome Web Store. The

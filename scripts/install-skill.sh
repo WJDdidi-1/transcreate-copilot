@@ -83,5 +83,5 @@ install_one "$HOME_DIR/.config/opencode/skills"
 
 echo
 echo "Skill installed. Restart Claude Code / OpenCode to pick it up."
-echo "Next: build the MCP server with 'pnpm --filter @transcreate/mcp-server build'"
+echo "Next: build the MCP server with 'pnpm --filter transcreate-mcp-server build'"
 echo "and add it to your host. See packages/skill/README.md for config snippets."

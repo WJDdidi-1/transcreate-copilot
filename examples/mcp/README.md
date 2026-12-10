@@ -4,12 +4,12 @@ Two ways to run the server. Pick one per host.
 
 ## Way A: npx (recommended, once published)
 
-No clone, no build. These files need `@transcreate/mcp-server@0.2.2` to be published to npm; before
+No clone, no build. These files need `transcreate-mcp-server@0.2.2` to be published to npm; before
 that, use Way B.
 
 | Host | File to copy | Where it goes |
 | --- | --- | --- |
-| Claude Code | `claude-code-npx.json` | Project `.mcp.json`, or run `claude mcp add transcreate -- npx -y @transcreate/mcp-server` |
+| Claude Code | `claude-code-npx.json` | Project `.mcp.json`, or run `claude mcp add transcreate -- npx -y transcreate-mcp-server` |
 | Cursor | `cursor-npx.json` | `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json` globally |
 | OpenCode | `opencode-npx.json` | `~/.config/opencode/opencode.json` (merge the `mcp` block) |
 
@@ -20,7 +20,7 @@ Replace `/absolute/path/to/transcreate-copilot` with the real checkout path, the
 
 ```sh
 pnpm install
-pnpm --filter @transcreate/mcp-server build
+pnpm --filter transcreate-mcp-server build
 ```
 
 | Host | File to copy | Where it goes |

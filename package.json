@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm -r build",
-    "mcp:build": "pnpm --filter @transcreate/mcp-server build",
+    "mcp:build": "pnpm --filter transcreate-mcp-server build",
     "quota:build": "pnpm --filter @transcreate/quota-router build",
     "quota:check": "pnpm --silent run quota:build && node packages/quota-router/dist/cli.js check",
     "quota:update": "pnpm --silent run quota:build && node packages/quota-router/dist/cli.js update",

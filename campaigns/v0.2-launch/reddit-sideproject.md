@@ -18,7 +18,7 @@ What it isn't:
 
 - the rule engine is opinionated and English-centric. A native speaker can still find phrasing it misses
 - it doesn't guarantee a subreddit will accept the post. r/SideProject and r/programming are different countries; read the pinned rules
-- the MCP server runs from the built bin today, and installs as `@transcreate/mcp-server` once the npm release lands
+- the MCP server runs from the built bin today, and installs as `transcreate-mcp-server` once the npm release lands
 
 I'm the person who built it. No launch metrics and no testimonials, because there aren't any yet.
 

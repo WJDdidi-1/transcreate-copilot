@@ -1,4 +1,4 @@
-# @transcreate/mcp-server
+# transcreate-mcp-server
 
 Deterministic cross-cultural transcreation over MCP stdio. No external LLM API, no key, no network
 calls, no telemetry.
@@ -17,13 +17,13 @@ Supported platforms: Reddit, Hacker News, X, Product Hunt, Dev.to. Post types: `
 
 ## Run it with npx (recommended, once published)
 
-> This path needs `@transcreate/mcp-server@0.2.2` to be published to npm. Before the release, use
+> This path needs `transcreate-mcp-server@0.2.2` to be published to npm. Before the release, use
 > the local build below. No global install is required.
 
 **Claude Code**
 
 ```sh
-claude mcp add transcreate -- npx -y @transcreate/mcp-server
+claude mcp add transcreate -- npx -y transcreate-mcp-server
 ```
 
 **OpenCode** (`~/.config/opencode/opencode.json`)
@@ -34,7 +34,7 @@ claude mcp add transcreate -- npx -y @transcreate/mcp-server
   "mcp": {
     "transcreate": {
       "type": "local",
-      "command": ["npx", "-y", "@transcreate/mcp-server"],
+      "command": ["npx", "-y", "transcreate-mcp-server"],
       "enabled": true
     }
   }
@@ -48,7 +48,7 @@ claude mcp add transcreate -- npx -y @transcreate/mcp-server
   "mcpServers": {
     "transcreate": {
       "command": "npx",
-      "args": ["-y", "@transcreate/mcp-server"]
+      "args": ["-y", "transcreate-mcp-server"]
     }
   }
 }
@@ -60,7 +60,7 @@ claude mcp add transcreate -- npx -y @transcreate/mcp-server
 git clone https://github.com/WJDdidi-1/transcreate-copilot.git
 cd transcreate-copilot
 pnpm install
-pnpm --filter @transcreate/mcp-server build
+pnpm --filter transcreate-mcp-server build
 claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
 ```
 
@@ -74,7 +74,7 @@ tarball is self-contained apart from the normal `@modelcontextprotocol/sdk` and 
 printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-  | npx -y @transcreate/mcp-server
+  | npx -y transcreate-mcp-server
 ```
 
 The `tools/list` response contains `audit_social_post`, `get_platform_playbook`,

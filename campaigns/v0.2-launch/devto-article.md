@@ -46,7 +46,7 @@ The skill does not call a model by itself. It relies on the host's existing mode
 
 - The rules cover five platforms, not every community.
 - The dictionary detects known slang and sarcasm markers; it does not understand arbitrary context.
-- The server runs from the repository today; the npm package is `@transcreate/mcp-server`.
+- The server runs from the repository today; the npm package is `transcreate-mcp-server`.
 - The archived extension is unsupported.
 
 Build the server and point your agent at it:
@@ -57,6 +57,6 @@ cd transcreate-copilot && pnpm install && pnpm -r build
 claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
 ```
 
-Or, once the npm release lands: `claude mcp add transcreate -- npx -y @transcreate/mcp-server`
+Or, once the npm release lands: `claude mcp add transcreate -- npx -y transcreate-mcp-server`
 
 If you have a launch post that keeps getting removed, what rule would you add? A concrete phrase and its replacement is more useful than "write better".

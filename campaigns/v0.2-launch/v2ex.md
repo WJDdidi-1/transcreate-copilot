@@ -16,7 +16,7 @@
 
 - 只覆盖五个平台。其他社区要自己加规则和测试
 - 规则偏英文语境。母语者仍可能找到漏掉的表达
-- MCP Server 目前从仓库构建后运行；npm 包名是 `@transcreate/mcp-server`
+- MCP Server 目前从仓库构建后运行；npm 包名是 `transcreate-mcp-server`
 
 扩展源码在 archive/extension 里，只作历史保留。
 

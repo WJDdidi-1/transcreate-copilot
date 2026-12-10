@@ -11,7 +11,7 @@ It calls no external LLM API. Your agent supplies the model; the server applies 
 Links:
 
 - Repo: https://github.com/WJDdidi-1/transcreate-copilot
-- Claude Code: `claude mcp add transcreate -- npx -y @transcreate/mcp-server` (once the package is published)
+- Claude Code: `claude mcp add transcreate -- npx -y transcreate-mcp-server` (once the package is published)
 - Or build from the repo and run `node packages/mcp-server/dist/bin.js`
 
 The rules are opinionated and English-centric. A native speaker can still find phrasing it misses. It does not guarantee a subreddit accepts the post.

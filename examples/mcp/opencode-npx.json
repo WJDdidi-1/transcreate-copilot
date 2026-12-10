@@ -3,7 +3,7 @@
   "mcp": {
     "transcreate": {
       "type": "local",
-      "command": ["npx", "-y", "@transcreate/mcp-server"],
+      "command": ["npx", "-y", "transcreate-mcp-server"],
       "enabled": true
     }
   }

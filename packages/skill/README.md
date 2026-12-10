@@ -53,7 +53,7 @@ Build it once:
 
 ```bash
 pnpm install
-pnpm --filter @transcreate/mcp-server build
+pnpm --filter transcreate-mcp-server build
 ```
 
 Claude Code:

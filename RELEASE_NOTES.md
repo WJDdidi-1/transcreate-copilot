@@ -61,23 +61,23 @@ unchecked, now returns `hn-show-title-length` (warning) with the overage and a s
 
 ## Install
 
-Way A — npx, once `@transcreate/mcp-server` is on npm:
+Way A — npx, once `transcreate-mcp-server` is on npm:
 
 ```sh
-claude mcp add transcreate -- npx -y @transcreate/mcp-server
+claude mcp add transcreate -- npx -y transcreate-mcp-server
 ```
 
 ```json
 {
   "mcp": {
     "servers": {
-      "transcreate": { "type": "local", "command": ["npx", "-y", "@transcreate/mcp-server"] }
+      "transcreate": { "type": "local", "command": ["npx", "-y", "transcreate-mcp-server"] }
     }
   }
 }
 ```
 
-Cursor uses the same idea with `"command": "npx"` and `"args": ["-y", "@transcreate/mcp-server"]`.
+Cursor uses the same idea with `"command": "npx"` and `"args": ["-y", "transcreate-mcp-server"]`.
 
 Way B — local source build:
 
@@ -108,7 +108,7 @@ MCP server is now shaped like a real npm package and can run with one npx comman
 
 ## What changed
 
-- **Zero-config npx.** `@transcreate/mcp-server` is publishable: `bin` points at `dist/bin.js`
+- **Zero-config npx.** `transcreate-mcp-server` is publishable: `bin` points at `dist/bin.js`
   (executable, `#!/usr/bin/env node`), `files` ships only `dist` + `README.md`, `prepublishOnly`
   rebuilds, and `publishConfig.access` is public. The build bundles `@transcreate/core` into the
   server, so users install one package instead of a workspace.
@@ -130,7 +130,7 @@ MCP server is now shaped like a real npm package and can run with one npx comman
 Way A — npx (recommended; requires the npm release):
 
 ```sh
-claude mcp add transcreate -- npx -y @transcreate/mcp-server
+claude mcp add transcreate -- npx -y transcreate-mcp-server
 ```
 
 ```json
@@ -138,7 +138,7 @@ claude mcp add transcreate -- npx -y @transcreate/mcp-server
   "mcpServers": {
     "transcreate": {
       "command": "npx",
-      "args": ["-y", "@transcreate/mcp-server"]
+      "args": ["-y", "transcreate-mcp-server"]
     }
   }
 }
@@ -148,12 +148,12 @@ Way B — local source build:
 
 ```sh
 pnpm install
-pnpm --filter @transcreate/mcp-server build
+pnpm --filter transcreate-mcp-server build
 claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
 ```
 
-The npx path needs `@transcreate/mcp-server@0.2.1` on npm; before that release, use the local build.
-For OpenCode use `"command": ["npx", "-y", "@transcreate/mcp-server"]` with `"type": "local"`. Full
+The npx path needs `transcreate-mcp-server@0.2.1` on npm; before that release, use the local build.
+For OpenCode use `"command": ["npx", "-y", "transcreate-mcp-server"]` with `"type": "local"`. Full
 examples are in `examples/mcp/`.
 
 ## Upgrade note
@@ -184,7 +184,7 @@ callable by any host agent. The Chrome extension is archived.
 
 ## What changed
 
-- **New `@transcreate/mcp-server`.** A stdio MCP server built on the official
+- **New `transcreate-mcp-server`.** A stdio MCP server built on the official
   `@modelcontextprotocol/sdk`, with four tools:
   `audit_social_post`, `get_platform_playbook`, `decode_thread_vibe`, and
   `manage_creator_persona`. Zero external LLM API calls; all logic is local and deterministic.
@@ -228,7 +228,7 @@ claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
 
 ```sh
 pnpm -r typecheck && pnpm -r test && pnpm -r build
-pnpm --filter @transcreate/mcp-server test
+pnpm --filter transcreate-mcp-server test
 ```
 
 See `README.md` for tool contracts and the launch checklist. The previous v0.1.0 extension release

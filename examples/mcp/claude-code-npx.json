@@ -4,7 +4,7 @@
     "transcreate": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@transcreate/mcp-server"]
+      "args": ["-y", "transcreate-mcp-server"]
     }
   }
 }

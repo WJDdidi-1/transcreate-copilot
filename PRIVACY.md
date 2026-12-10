@@ -1,7 +1,7 @@
 # TransCreate Copilot Privacy Policy
 
 **Effective date:** December 10, 2026
-**Applies to:** the TransCreate Copilot Agent Skill, the `@transcreate/mcp-server` stdio server, and
+**Applies to:** the TransCreate Copilot Agent Skill, the `transcreate-mcp-server` stdio server, and
 the source code in the
 [transcreate-copilot](https://github.com/WJDdidi-1/transcreate-copilot) repository.
 
