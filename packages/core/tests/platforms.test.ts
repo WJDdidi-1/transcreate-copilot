@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_QUICK_PLATFORM,
   extractHostname,
   getPlatformById,
   hostMatchesPattern,
+  isPlatformId,
   platformRuleListSchema,
   platformRules,
   resolvePlatform,
+  resolveQuickPlatformId,
 } from "../src";
 
 describe("platform registry", () => {
@@ -87,5 +90,28 @@ describe("platform registry", () => {
     expect(getPlatformById("reddit").name).toBe("Reddit");
     expect(getPlatformById("x").hostPatterns).toContain("twitter.com");
     expect(getPlatformById("producthunt").hostPatterns).toContain("producthunt.com");
+  });
+});
+
+describe("quick transcreate default platform", () => {
+  it("prefers the active tab's community", () => {
+    expect(resolveQuickPlatformId("https://www.reddit.com/r/webdev", "x")).toBe("reddit");
+    expect(resolveQuickPlatformId("https://x.com/home", "reddit")).toBe("x");
+    expect(resolveQuickPlatformId("https://www.producthunt.com/", undefined)).toBe("producthunt");
+  });
+
+  it("falls back to the last choice, then Reddit", () => {
+    expect(resolveQuickPlatformId("https://example.com", "producthunt")).toBe("producthunt");
+    expect(resolveQuickPlatformId("https://example.com", "nope")).toBe(DEFAULT_QUICK_PLATFORM);
+    expect(resolveQuickPlatformId(undefined, undefined)).toBe("reddit");
+    expect(resolveQuickPlatformId("", "")).toBe("reddit");
+  });
+
+  it("validates platform ids for storage and UI state", () => {
+    expect(isPlatformId("x")).toBe(true);
+    expect(isPlatformId("reddit")).toBe(true);
+    expect(isPlatformId("producthunt")).toBe(true);
+    expect(isPlatformId("twitter")).toBe(false);
+    expect(isPlatformId(undefined)).toBe(false);
   });
 });

@@ -84,3 +84,28 @@ export function resolvePlatform(input: string): PlatformRule | undefined {
 export function resolvePlatformFromUrl(url: URL): PlatformRule | undefined {
   return resolvePlatform(url.href);
 }
+
+/** Fallback platform for the popup's Quick Transcreate card. */
+export const DEFAULT_QUICK_PLATFORM: PlatformId = "reddit";
+
+const PLATFORM_IDS: readonly PlatformId[] = ["reddit", "x", "producthunt"];
+
+export function isPlatformId(value: unknown): value is PlatformId {
+  return typeof value === "string" && (PLATFORM_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * Pick the Quick Transcreate platform: the active tab's community wins, then
+ * the last platform the user chose, then Reddit. Pure so the ordering can be
+ * tested without touching browser tabs or storage.
+ */
+export function resolveQuickPlatformId(
+  currentTabUrl: string | null | undefined,
+  lastChoice: unknown,
+): PlatformId {
+  const active = resolvePlatform(currentTabUrl ?? "");
+  if (active) {
+    return active.id;
+  }
+  return isPlatformId(lastChoice) ? lastChoice : DEFAULT_QUICK_PLATFORM;
+}

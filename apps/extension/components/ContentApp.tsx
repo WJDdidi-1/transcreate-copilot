@@ -216,6 +216,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   const [notice, setNotice] = useState<Notice>(null);
   const [composerFocused, setComposerFocused] = useState(false);
   const [launcherLift, setLauncherLift] = useState(0);
+  const [launcherIdle, setLauncherIdle] = useState(false);
+  const [launcherHovered, setLauncherHovered] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
@@ -279,6 +281,18 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       }
     };
   }, []);
+
+  // After three seconds without interaction the launcher becomes a quiet,
+  // semi-transparent capsule. Hovering (or keyboard focus) restores it and
+  // reveals the shortcut hint; the timer restarts on leave.
+  useEffect(() => {
+    if (drawerOpen || launcherHovered) {
+      setLauncherIdle(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLauncherIdle(true), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [drawerOpen, launcherHovered]);
 
   // Capture text selections and show a compact "read the vibe" capsule at the
   // selection's top-right, matching where readers naturally look.
@@ -892,10 +906,22 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           ref={launcherRef}
           type="button"
           onClick={() => setDrawerOpen(true)}
+          onPointerEnter={() => {
+            setLauncherHovered(true);
+            setLauncherIdle(false);
+          }}
+          onPointerLeave={() => setLauncherHovered(false)}
+          onFocus={() => {
+            setLauncherHovered(true);
+            setLauncherIdle(false);
+          }}
+          onBlur={() => setLauncherHovered(false)}
           title={t("drawer.launcherTitle", { platform: platform.name })}
           aria-label={t("drawer.launcherAria", { platform: platform.name })}
-          style={{ bottom: 20 + launcherLift }}
-          className="group fixed right-5 z-[2147483647] rounded-full p-[1px] transition-[bottom,transform] duration-300 hover:-translate-y-0.5"
+          style={{ bottom: 24 + launcherLift }}
+          className={`group fixed right-5 z-[2147483647] rounded-full p-[1px] transition-[bottom,transform,opacity] duration-300 hover:-translate-y-0.5 focus-visible:opacity-100 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
+            launcherIdle ? "opacity-45 hover:opacity-100" : "opacity-100"
+          }`}
         >
           <span
             aria-hidden="true"
@@ -905,7 +931,7 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
             <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-cyan-300 to-emerald-400 text-[9.5px] font-black text-ink-950">
               TC
             </span>
-            {composerFocused ? null : (
+            {composerFocused || (launcherIdle && !launcherHovered) ? null : (
               <>
                 <span className="text-[11px] font-semibold tracking-tight text-slate-100">
                   {t("drawer.title")}

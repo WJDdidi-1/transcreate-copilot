@@ -22,6 +22,7 @@ import {
   type EngineMode,
   type ExtensionSettings,
 } from "../lib/settings";
+import { isSettingsSection, SETTINGS_SECTION_KEY, takeSettingsSection } from "../lib/navigation";
 import { LanguageSelect } from "./LanguageSelect";
 import { WebAiPicker } from "./WebAiPicker";
 
@@ -81,18 +82,20 @@ function Field({
 }
 
 function SectionCard({
+  id,
   index,
   title,
   hint,
   children,
 }: {
+  id?: string;
   index: number;
   title: string;
   hint?: string;
   children: ReactNode;
 }) {
   return (
-    <section className={cardClass}>
+    <section id={id} className={`${cardClass} scroll-mt-6`}>
       <header className="mb-3 flex items-start gap-2.5">
         <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-cyan-400/25 bg-cyan-400/10 text-[10px] font-bold text-cyan-200">
           {index}
@@ -225,6 +228,49 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     document.title = `${t("app.name")} — ${t("common.settings")}`;
     document.documentElement.lang = locale;
   }, [t, locale]);
+
+  // The popup's status/engine pill opens settings with a one-shot section
+  // marker; scroll once the form is on screen, then the marker is cleared.
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+
+    const scrollToSection = (section: string) => {
+      document
+        .getElementById(`tc-section-${section}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    let active = true;
+    void takeSettingsSection().then((section) => {
+      if (active && section) {
+        scrollToSection(section);
+      }
+    });
+
+    // If the options page is already open, `openOptionsPage()` focuses it
+    // without remounting, so watch for the marker instead of only reading it.
+    const onChanged = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string,
+    ): void => {
+      if (areaName !== "local") {
+        return;
+      }
+      const change = changes[SETTINGS_SECTION_KEY];
+      if (change && isSettingsSection(change.newValue)) {
+        scrollToSection(change.newValue);
+        void browser.storage.local.remove(SETTINGS_SECTION_KEY);
+      }
+    };
+    browser.storage.onChanged.addListener(onChanged);
+
+    return () => {
+      active = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, [loading]);
 
   // Poll the background download state while the on-device model is fetching.
   useEffect(() => {
@@ -578,6 +624,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           className="mt-5 space-y-4"
         >
           <SectionCard
+            id="tc-section-language"
             index={1}
             title={t("settings.sectionLanguage")}
             hint={t("settings.sectionLanguageHint")}
@@ -622,6 +669,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           </SectionCard>
 
           <SectionCard
+            id="tc-section-engines"
             index={2}
             title={t("settings.sectionEngines")}
             hint={t("settings.sectionEnginesHint")}
@@ -1071,7 +1119,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             </section>
           </SectionCard>
 
-          <SectionCard index={3} title={t("settings.sectionPersona")}>
+          <SectionCard id="tc-section-persona" index={3} title={t("settings.sectionPersona")}>
             <fieldset>
               <legend className={labelClass}>{t("settings.tone")}</legend>
               <div role="radiogroup" aria-label={t("settings.tone")} className="grid grid-cols-3 gap-1.5">
@@ -1150,7 +1198,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             </div>
           </SectionCard>
 
-          <SectionCard index={4} title={t("settings.sectionShortcuts")}>
+          <SectionCard id="tc-section-shortcuts" index={4} title={t("settings.sectionShortcuts")}>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
               <div>
                 <p className="text-[11.5px] font-semibold text-slate-200">

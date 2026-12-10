@@ -24,6 +24,17 @@ import {
   toPublicSettings,
 } from "../lib/settings";
 
+/** Ordered browser language preferences used to resolve the `auto` UI locale. */
+function systemTags(): string[] {
+  try {
+    return typeof navigator !== "undefined" && Array.isArray(navigator.languages)
+      ? navigator.languages
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Browser/OS language used to resolve the `auto` preferences. */
 function systemTag(): string {
   try {
@@ -43,7 +54,10 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       return { ok: true, data: await loadSettings() };
 
     case "settings:public":
-      return { ok: true, data: toPublicSettings(await loadSettings(), systemTag()) };
+      return {
+        ok: true,
+        data: toPublicSettings(await loadSettings(), systemTag(), systemTags()),
+      };
 
     case "settings:save":
       return { ok: true, data: await saveSettings(normalizeSettings(request.settings)) };

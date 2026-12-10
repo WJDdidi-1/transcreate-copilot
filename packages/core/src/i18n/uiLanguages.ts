@@ -75,12 +75,41 @@ export function detectUiLanguage(tag: string | null | undefined): UiLanguageCode
   return isUiLanguageCode(base) ? base : DEFAULT_UI_LANGUAGE;
 }
 
+/**
+ * First-run UI language detection.
+ *
+ * `chrome.i18n.getUILanguage()` can disagree with the user's ordered language
+ * preferences — a browser set to English UI can still list `zh-Hans` first in
+ * `navigator.languages`. When any preferred language is Chinese we honour it so
+ * a Chinese-preferring browser never opens in English. Script/region mapping
+ * stays script-aware: `zh-Hans` → `zh-CN`, `zh-Hant`/`zh-TW` → `zh-TW`.
+ *
+ * Pure and injected: callers pass the API language and the preferred list, so
+ * the behaviour is testable without a browser.
+ */
+export function detectUiLanguageFromPreferences(
+  uiLanguage: string | null | undefined,
+  preferredLanguages: readonly string[] | null | undefined,
+): UiLanguageCode {
+  for (const tag of preferredLanguages ?? []) {
+    if (typeof tag !== "string") {
+      continue;
+    }
+    const normalized = tag.trim().toLowerCase().replace(/_/g, "-");
+    if (normalized.startsWith("zh")) {
+      return detectUiLanguage(normalized);
+    }
+  }
+  return detectUiLanguage(uiLanguage);
+}
+
 export function resolveUiLanguage(
   preference: string | null | undefined,
   systemTag: string | null | undefined,
+  preferredLanguages?: readonly string[] | null,
 ): UiLanguageCode {
   if (preference && preference !== "auto" && isUiLanguageCode(preference)) {
     return preference;
   }
-  return detectUiLanguage(systemTag);
+  return detectUiLanguageFromPreferences(systemTag, preferredLanguages);
 }

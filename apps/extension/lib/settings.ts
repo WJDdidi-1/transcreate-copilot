@@ -296,11 +296,15 @@ export function toOllamaLlmConfig(settings: ExtensionSettings, model: string) {
  * background worker (`browser.i18n.getUILanguage()`), so `auto` resolves to a
  * concrete UI locale and native language before it crosses the boundary.
  */
-export function toPublicSettings(settings: ExtensionSettings, systemTag?: string): PublicSettings {
+export function toPublicSettings(
+  settings: ExtensionSettings,
+  systemTag?: string,
+  preferredLanguages?: readonly string[],
+): PublicSettings {
   const nativeLang = resolveNativeLanguage(settings.nativeLang, systemTag);
   return {
     mode: settings.mode,
-    uiLanguage: resolveUiLanguage(settings.uiLanguage, systemTag),
+    uiLanguage: resolveUiLanguage(settings.uiLanguage, systemTag, preferredLanguages),
     nativeLang,
     nativeLangName: languageEnglishName(nativeLang),
     ollamaBaseUrl: settings.ollamaBaseUrl,

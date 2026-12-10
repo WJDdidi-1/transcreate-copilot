@@ -4,6 +4,7 @@ import {
   UI_LANGUAGES,
   dictionaries,
   detectUiLanguage,
+  detectUiLanguageFromPreferences,
   en,
   getUiLanguage,
   resolveUiLanguage,
@@ -85,5 +86,30 @@ describe("UI language detection", () => {
     expect(resolveUiLanguage("auto", "de-DE")).toBe("de");
     expect(resolveUiLanguage("ja", "en-US")).toBe("ja");
     expect(resolveUiLanguage("nope", "zh-Hant-HK")).toBe("zh-TW");
+  });
+});
+
+describe("UI language first-run preferences", () => {
+  it("honours a Chinese navigator.languages entry even when the UI language says English", () => {
+    expect(
+      detectUiLanguageFromPreferences("en-US", ["zh-Hans", "zh-CN", "en-US"]),
+    ).toBe("zh-CN");
+  });
+
+  it("maps Traditional Chinese preferences to zh-TW, never English", () => {
+    expect(detectUiLanguageFromPreferences("en-US", ["zh-TW", "en-US"])).toBe("zh-TW");
+    expect(detectUiLanguageFromPreferences("en-US", ["zh-Hant-HK"])).toBe("zh-TW");
+  });
+
+  it("keeps English for non-Chinese preferences", () => {
+    expect(detectUiLanguageFromPreferences("en-US", ["en-US", "de-DE"])).toBe("en");
+    expect(detectUiLanguageFromPreferences("ja-JP", ["ja-JP", "en-US"])).toBe("ja");
+  });
+
+  it("falls back to the UI language for an empty or missing preference list", () => {
+    expect(detectUiLanguageFromPreferences("zh-CN", [])).toBe("zh-CN");
+    expect(detectUiLanguageFromPreferences("de-DE", undefined)).toBe("de");
+    expect(detectUiLanguageFromPreferences(undefined, [])).toBe("en");
+    expect(resolveUiLanguage("auto", "en-US", ["zh-Hans"])).toBe("zh-CN");
   });
 });

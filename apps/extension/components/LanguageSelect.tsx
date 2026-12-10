@@ -20,6 +20,10 @@ interface LanguageSelectProps {
   emptyLabel: string;
   tone?: "auto" | "dark";
   className?: string;
+  /** Single-line, right-aligned trigger used by the minimalist popup. */
+  compact?: boolean;
+  /** Overrides the trigger text, e.g. the resolved language for `auto`. */
+  compactLabel?: string;
 }
 
 function matches(option: LanguageSelectOption, query: string): boolean {
@@ -51,6 +55,8 @@ export function LanguageSelect({
   emptyLabel,
   tone = "auto",
   className,
+  compact = false,
+  compactLabel,
 }: LanguageSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -178,18 +184,26 @@ export function LanguageSelect({
         aria-controls={listId}
         aria-label={ariaLabel}
         onClick={() => setOpen((current) => !current)}
-        className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 ${triggerTone}`}
+        className={
+          compact
+            ? `flex w-full items-center justify-between gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 ${triggerTone}`
+            : `flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15 ${triggerTone}`
+        }
       >
-        <span className="min-w-0">
-          <span className="block truncate text-[12px] font-medium">
-            {selected?.nativeName ?? ""}
-          </span>
-          {selected?.englishName && selected.englishName !== selected.nativeName ? (
-            <span className={`block truncate text-[10px] ${mutedTone}`}>
-              {selected.englishName}
+        {compact ? (
+          <span className="truncate">{compactLabel ?? selected?.nativeName ?? ""}</span>
+        ) : (
+          <span className="min-w-0">
+            <span className="block truncate text-[12px] font-medium">
+              {selected?.nativeName ?? ""}
             </span>
-          ) : null}
-        </span>
+            {selected?.englishName && selected.englishName !== selected.nativeName ? (
+              <span className={`block truncate text-[10px] ${mutedTone}`}>
+                {selected.englishName}
+              </span>
+            ) : null}
+          </span>
+        )}
         <span
           aria-hidden="true"
           className={`shrink-0 text-[10px] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
@@ -200,7 +214,9 @@ export function LanguageSelect({
 
       {open ? (
         <div
-          className={`tc-rise absolute z-[80] mt-1.5 w-full overflow-hidden rounded-xl border shadow-2xl shadow-black/25 ${panelTone}`}
+          className={`tc-rise absolute z-[80] mt-1.5 overflow-hidden rounded-xl border shadow-2xl shadow-black/25 ${panelTone} ${
+            compact ? "right-0 w-56" : "w-full"
+          }`}
         >
           <div className="p-2">
             <input
@@ -235,7 +251,9 @@ export function LanguageSelect({
             id={listId}
             role="listbox"
             aria-label={ariaLabel}
-            className="tc-scroll max-h-64 scroll-smooth overflow-y-auto px-1.5 pb-1.5"
+            className={`tc-scroll scroll-smooth overflow-y-auto px-1.5 pb-1.5 ${
+              compact ? "max-h-44" : "max-h-64"
+            }`}
           >
             {visible.map((option, index) => {
               const isSelected = option.value === value;

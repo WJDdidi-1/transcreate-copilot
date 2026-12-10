@@ -34,6 +34,14 @@ body {
   background: inherit;
 }
 
+/* The action popup never scrolls as a document: its 380px column owns a fixed
+   header and an internal result scroll area. This also stops Chrome restoring a
+   previous scroll offset that hid the title. */
+html[data-surface="popup"],
+html[data-surface="popup"] body {
+  overflow: hidden;
+}
+
 /*
  * WXT resets the shadow host with `:host { all: initial !important }`, which
  * blocks normal declarations on :host itself. Custom properties survive `all`,
@@ -176,4 +184,20 @@ body {
   letter-spacing: -0.01em;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Motion is decoration: readers who ask for less get none of the entrances,
+   pulses, sheens or glowing launcher. */
+@media (prefers-reduced-motion: reduce) {
+  .tc-rise,
+  .tc-marker,
+  .tc-copy-pop,
+  .tc-launcher-glow,
+  .tc-sheen::after {
+    animation: none !important;
+  }
+
+  .tc-scroll {
+    scroll-behavior: auto;
+  }
 }

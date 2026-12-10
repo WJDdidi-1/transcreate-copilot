@@ -40,10 +40,18 @@ function uiLocale(settings: ExtensionSettings): UiLanguageCode {
   } catch {
     systemTag = "";
   }
+  let preferred: string[] = [];
+  try {
+    preferred = typeof navigator !== "undefined" && Array.isArray(navigator.languages)
+      ? navigator.languages
+      : [];
+  } catch {
+    preferred = [];
+  }
   if (!systemTag && typeof navigator !== "undefined" && navigator.language) {
     systemTag = navigator.language;
   }
-  return resolveUiLanguage(settings.uiLanguage, systemTag || "en");
+  return resolveUiLanguage(settings.uiLanguage, systemTag || "en", preferred);
 }
 
 /** Build the bridge payload, including the user's custom web-AI URL template. */

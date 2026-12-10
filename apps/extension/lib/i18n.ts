@@ -1,5 +1,5 @@
 import {
-  detectUiLanguage,
+  detectUiLanguageFromPreferences,
   languageDirection,
   resolveUiLanguage,
   translate,
@@ -37,6 +37,18 @@ export function systemLanguageTag(): string {
   return "en";
 }
 
+/** The ordered browser language preferences, when the host exposes them. */
+export function systemLanguageTags(): string[] {
+  try {
+    if (typeof navigator !== "undefined" && Array.isArray(navigator.languages)) {
+      return navigator.languages.filter((tag): tag is string => typeof tag === "string");
+    }
+  } catch {
+    // Some sandboxed scopes hide `navigator`; the UI language is enough.
+  }
+  return [];
+}
+
 export type TFunction = (key: MessageKey, params?: TranslateParams) => string;
 
 interface I18nContextValue {
@@ -63,7 +75,10 @@ export function I18nProvider({
   initialLocale?: UiLanguagePreference;
 }) {
   const [preference, setPreference] = useState<UiLanguagePreference>(initialLocale ?? "auto");
-  const systemLocale = useMemo(() => detectUiLanguage(systemLanguageTag()), []);
+  const systemLocale = useMemo(
+    () => detectUiLanguageFromPreferences(systemLanguageTag(), systemLanguageTags()),
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -96,7 +111,7 @@ export function I18nProvider({
     };
   }, []);
 
-  const locale = resolveUiLanguage(preference, systemLanguageTag());
+  const locale = resolveUiLanguage(preference, systemLanguageTag(), systemLanguageTags());
 
   const t = useCallback<TFunction>(
     (key, params) => translate(locale, key, params),

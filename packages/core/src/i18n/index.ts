@@ -17,6 +17,7 @@ export {
   UI_LANGUAGE_CODES,
   UI_LANGUAGES,
   detectUiLanguage,
+  detectUiLanguageFromPreferences,
   getUiLanguage,
   isUiLanguageCode,
   isUiLanguagePreference,

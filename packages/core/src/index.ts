@@ -1,8 +1,10 @@
 export {
+  DEFAULT_QUICK_PLATFORM,
   extractHostname,
   getPlatformById,
   getPlatformLengthLimits,
   hostMatchesPattern,
+  isPlatformId,
   platformIdSchema,
   platformLengthLimits,
   platformRuleListSchema,
@@ -13,6 +15,7 @@ export {
   renderPlatformLengthLimits,
   resolvePlatform,
   resolvePlatformFromUrl,
+  resolveQuickPlatformId,
   xRule,
 } from "./platforms/index.js";
 export type { PlatformId, PlatformLengthLimit, PlatformRule } from "./platforms/index.js";
@@ -96,6 +99,7 @@ export {
   UI_LANGUAGE_CODES,
   detectLanguage,
   detectUiLanguage,
+  detectUiLanguageFromPreferences,
   dictionaries,
   en,
   getLanguage,
