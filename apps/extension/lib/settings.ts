@@ -1,10 +1,8 @@
 import {
   DEFAULT_OLLAMA_BASE_URL,
-  DEFAULT_WEB_AI_TARGET,
   LANGUAGES,
   isLanguageCode,
   isUiLanguagePreference,
-  isWebAiTargetId,
   languageEnglishName,
   resolveNativeLanguage,
   resolveUiLanguage,
@@ -12,15 +10,18 @@ import {
   type TranscreateTone,
   type UiLanguageCode,
   type UiLanguagePreference,
-  type WebAiTargetId,
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
-
-/** The three user-facing engine modes. Zero-key is the default. */
-export type EngineMode = "zero" | "ollama" | "custom";
-
-/** The fifth web-AI card: a user-supplied URL. */
-export type WebAiSelectionId = WebAiTargetId | "custom";
+import { DEFAULT_SHORTCUT, isValidShortcut } from "./shortcut";
+import {
+  DEFAULT_TRIGGERS,
+  normalizeTriggers,
+  type TriggerRule,
+} from "./triggers";
+import {
+  normalizeTargetLanguage,
+  type TargetLanguagePreference,
+} from "./target-language";
 
 /** One saved OpenAI-compatible endpoint. */
 export interface ApiProfile {
@@ -32,23 +33,25 @@ export interface ApiProfile {
   model: string;
 }
 
+export const DEFAULT_LOCAL_MODEL_ID = "onnx-community/Qwen2.5-1.5B-Instruct";
+
 export interface ExtensionSettings {
-  /** Which engine family the drawer should prefer. */
-  mode: EngineMode;
   /** Multiple saved OpenAI-compatible endpoints. */
   apiProfiles: ApiProfile[];
   /** Which saved profile is used for the custom-API engine. */
   activeProfileId: string;
   /** Ollama's OpenAI-compatible base URL. Defaults to localhost, no key. */
   ollamaBaseUrl: string;
-  /** Selected local Ollama model, e.g. `llama3.2:latest`. */
+  /** Preferred local Ollama model; empty means auto-detect the first one. */
   ollamaModel: string;
-  /** Web AI opened by the zero-key super-prompt bridge. */
-  webAiTarget: WebAiSelectionId;
-  /** Display name for the custom web-AI card. */
-  customWebAiName: string;
-  /** URL template for the custom web-AI card; may contain `{prompt}`. */
-  customWebAiUrl: string;
+  /** Hugging Face ONNX model used by the offscreen local engine. */
+  localModelId: string;
+  /** In-page shortcut, e.g. `Alt+T`. Matched by the content script. */
+  shortcut: string;
+  /** End-of-draft tokens such as `/tc`, `/tech`, or a custom token. */
+  triggers: TriggerRule[];
+  /** Output language: `auto` matches the page, or a fixed catalog code. */
+  targetLang: TargetLanguagePreference;
   /** UI language preference; `auto` follows the browser. */
   uiLanguage: UiLanguagePreference;
   /** Native language preference; `auto` follows the browser. */
@@ -57,21 +60,18 @@ export interface ExtensionSettings {
   defaultTone: TranscreateTone;
   /** Insert the first variant into the focused editor automatically. */
   autoInsert: boolean;
-  /** Persisted Quick Start state: true after "Got it, hide". */
-  quickStartCollapsed: boolean;
 }
 
 /** Settings safe to hand to a content script: no secret material. */
 export interface PublicSettings {
-  mode: EngineMode;
   uiLanguage: UiLanguageCode;
   nativeLang: LanguageCode;
   nativeLangName: string;
+  shortcut: string;
+  triggers: TriggerRule[];
+  targetLang: TargetLanguagePreference;
   ollamaBaseUrl: string;
   ollamaModel: string;
-  webAiTarget: WebAiSelectionId;
-  customWebAiName: string;
-  customWebAiUrl: string;
   personaBio: string;
   defaultTone: TranscreateTone;
   autoInsert: boolean;
@@ -89,20 +89,19 @@ export const DEFAULT_PROFILE: ApiProfile = {
 };
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  mode: "zero",
   apiProfiles: [DEFAULT_PROFILE],
   activeProfileId: DEFAULT_PROFILE.id,
   ollamaBaseUrl: DEFAULT_OLLAMA_BASE_URL,
   ollamaModel: "",
-  webAiTarget: DEFAULT_WEB_AI_TARGET,
-  customWebAiName: "",
-  customWebAiUrl: "",
+  localModelId: DEFAULT_LOCAL_MODEL_ID,
+  shortcut: DEFAULT_SHORTCUT,
+  triggers: DEFAULT_TRIGGERS.map((rule) => ({ ...rule })),
+  targetLang: "auto",
   uiLanguage: "auto",
   nativeLang: "auto",
   personaBio: "",
   defaultTone: "casual",
   autoInsert: false,
-  quickStartCollapsed: false,
 };
 
 function asString(value: unknown, fallback: string): string {
@@ -113,23 +112,22 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function asMode(value: unknown): EngineMode {
-  return value === "ollama" || value === "custom" ? value : "zero";
-}
-
-function asWebAiSelection(value: unknown): WebAiSelectionId {
-  if (value === "custom") {
-    return "custom";
-  }
-  return isWebAiTargetId(value) ? value : DEFAULT_WEB_AI_TARGET;
-}
-
 function asTone(value: unknown): TranscreateTone {
   return value === "technical" || value === "storytelling" ? value : "casual";
 }
 
 function asUiLanguage(value: unknown): UiLanguagePreference {
   return isUiLanguagePreference(value) ? value : "auto";
+}
+
+function asShortcut(value: unknown): string {
+  const stored = asString(value, "").trim();
+  return stored && isValidShortcut(stored) ? stored : DEFAULT_SHORTCUT;
+}
+
+function asLocalModelId(value: unknown): string {
+  const stored = asString(value, "").trim();
+  return stored || DEFAULT_LOCAL_MODEL_ID;
 }
 
 /** Accept a code (`zh-CN`), `auto`, or a legacy English name. */
@@ -218,10 +216,9 @@ function normalizeProfiles(record: Record<string, unknown>): ApiProfile[] {
 /**
  * Coerce anything from storage or a form into a complete settings object.
  *
- * Migration note: older builds stored one `baseUrl` / `apiKey` / `model`. When
- * no profile list exists those values are folded into the first profile, so no
- * key, URL, or model is lost. A saved key never switches the mode by itself;
- * zero-key stays the default until the user chooses otherwise.
+ * Migration note: older builds stored one `baseUrl` / `apiKey` / `model` and a
+ * web-AI selection. Those values are folded into the first profile; the web-AI
+ * fields are dropped because generation never leaves the page anymore.
  */
 export function normalizeSettings(value: unknown): ExtensionSettings {
   const record =
@@ -234,20 +231,21 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
     : (profiles[0]?.id ?? DEFAULT_PROFILE.id);
 
   return {
-    mode: asMode(record.mode),
     apiProfiles: profiles,
     activeProfileId,
-    ollamaBaseUrl: asString(record.ollamaBaseUrl, DEFAULT_SETTINGS.ollamaBaseUrl).trim(),
+    ollamaBaseUrl:
+      asString(record.ollamaBaseUrl, DEFAULT_SETTINGS.ollamaBaseUrl).trim() ||
+      DEFAULT_SETTINGS.ollamaBaseUrl,
     ollamaModel: asString(record.ollamaModel, DEFAULT_SETTINGS.ollamaModel).trim(),
-    webAiTarget: asWebAiSelection(record.webAiTarget),
-    customWebAiName: asString(record.customWebAiName, "").trim(),
-    customWebAiUrl: asString(record.customWebAiUrl, "").trim(),
+    localModelId: asLocalModelId(record.localModelId),
+    shortcut: asShortcut(record.shortcut),
+    triggers: normalizeTriggers(record.triggers),
+    targetLang: normalizeTargetLanguage(record.targetLang),
     uiLanguage: asUiLanguage(record.uiLanguage),
     nativeLang: asNativeLanguage(record.nativeLang),
     personaBio: asString(record.personaBio, DEFAULT_SETTINGS.personaBio).trim(),
     defaultTone: asTone(record.defaultTone),
     autoInsert: asBoolean(record.autoInsert, DEFAULT_SETTINGS.autoInsert),
-    quickStartCollapsed: asBoolean(record.quickStartCollapsed, DEFAULT_SETTINGS.quickStartCollapsed),
   };
 }
 
@@ -271,7 +269,7 @@ export function hasConfiguredKey(settings: ExtensionSettings): boolean {
   return (activeProfile(settings)?.apiKey.trim().length ?? 0) > 0;
 }
 
-/** Custom OpenAI-compatible endpoint: the only mode that requires a key. */
+/** Custom OpenAI-compatible endpoint: the only engine that requires a key. */
 export function toLlmConfig(settings: ExtensionSettings) {
   const profile = activeProfile(settings);
   return {
@@ -303,15 +301,14 @@ export function toPublicSettings(
 ): PublicSettings {
   const nativeLang = resolveNativeLanguage(settings.nativeLang, systemTag);
   return {
-    mode: settings.mode,
     uiLanguage: resolveUiLanguage(settings.uiLanguage, systemTag, preferredLanguages),
     nativeLang,
     nativeLangName: languageEnglishName(nativeLang),
+    shortcut: settings.shortcut,
+    triggers: settings.triggers,
+    targetLang: settings.targetLang,
     ollamaBaseUrl: settings.ollamaBaseUrl,
     ollamaModel: settings.ollamaModel,
-    webAiTarget: settings.webAiTarget,
-    customWebAiName: settings.customWebAiName,
-    customWebAiUrl: settings.customWebAiUrl,
     personaBio: settings.personaBio,
     defaultTone: settings.defaultTone,
     autoInsert: settings.autoInsert,

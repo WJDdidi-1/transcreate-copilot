@@ -23,25 +23,26 @@ It is built for the places where translationese gets punished: Reddit, X, and Pr
 - **AI-cliché detection.** Flags phrases such as “thrilled to announce”, “game-changer”, and “seamless” that make a post sound generated.
 - **Vibe Check.** Select text on a supported site and click **Read the vibe** to get the tone, subtext, slang explanations, and reply angles.
 - **Persona and native language.** Save a short bio and your language so the output sounds like you, not a generic assistant.
-- **Keyboard friendly.** Open the drawer with `Alt+Shift+T` or the floating button.
+- **Write in place.** End a draft with `/tc` (or `/tech`, `/casual`, `/story`) and press space, or press `Alt+T` / `Option+T`. The composer is rewritten where you are, with a variant switcher, tone switch, and Undo.
+- **Keyboard friendly.** Open the full drawer with `Alt+Shift+T` or the floating button.
 
 ### Zero-key by default
 
 You do not need an account, a subscription, or an API key to start:
 
-1. **Chrome built-in AI** — when your Chrome build and device support the on-device model, generation happens locally with no network request from the extension.
-2. **Zero-key prompt bridge** — if on-device AI is unavailable, the extension assembles a complete prompt locally, copies it, and opens your chosen web AI (ChatGPT, Gemini, Claude, or DeepSeek). Paste and send there.
-3. **Local Ollama** — optional. Point the extension at your own Ollama server on `localhost` and use a model you already run.
-4. **Your own OpenAI-compatible API** — optional BYOK. Save a base URL, model, and key for OpenAI, OpenRouter, Groq, a self-hosted gateway, or another compatible endpoint.
+1. **Your own OpenAI-compatible API** — optional BYOK. Save a base URL, model, and key for OpenAI, OpenRouter, Groq, a self-hosted gateway, or another compatible endpoint.
+2. **Local Ollama** — optional. Point the extension at your own Ollama server on `localhost` and use a model you already run.
+3. **Chrome built-in AI** — when your Chrome build and device support the on-device model, generation happens locally with no network request from the extension.
+4. **Offline local model** — the first use downloads a small ONNX model once; after that it runs fully on your device with no network and no key.
 
-The extension routes through these engines in order and falls back instead of dead-ending on a missing key.
+The extension tries these engines in order, in the background, and falls back instead of dead-ending. It never opens ChatGPT, Gemini, Claude, DeepSeek, or any other tab to generate.
 
 ### Privacy by design
 
 - No TransCreate account and no TransCreate server.
 - No analytics, tracking, ads, or data sale.
 - Settings stay in `chrome.storage.local` on your device. An optional API key is used only to call the endpoint you saved.
-- Page text is processed only when you explicitly trigger an action, and only through the engine you chose.
+- Page text is processed only when you explicitly trigger an action (a text trigger, shortcut, micro icon, vibe check, or drawer), and only through the engine that handles it.
 - Content scripts run only on Reddit, X (including twitter.com), and Product Hunt.
 
 Read the full policy: https://github.com/WJDdidi-1/transcreate-copilot/blob/main/PRIVACY.md
@@ -51,6 +52,7 @@ Read the full policy: https://github.com/WJDdidi-1/transcreate-copilot/blob/main
 - Chrome / Chromium only.
 - Chrome built-in AI availability depends on your Chrome version and device; the extension shows the status and falls back when it is unavailable.
 - Ollama must already be running with a model installed.
+- The local model downloads once (roughly 1 GB) and is cached afterwards; WebGPU is used when available, with a slower WASM fallback.
 - Platform rules are practical defaults, not a live copy of every community's sidebar. Always read the specific community rules before posting.
 - The tool improves expression and flags cultural risk. It does not fact-check claims or guarantee that a post will be accepted.
 

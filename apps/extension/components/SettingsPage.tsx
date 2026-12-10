@@ -9,7 +9,12 @@ import {
 } from "@transcreate/core";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { browser } from "wxt/browser";
-import type { BrowserAiDownloadState, EngineStatus } from "../lib/engine-contract";
+import type {
+  BrowserAiDownloadState,
+  EngineStatus,
+  LocalModelStatus,
+} from "../lib/engine-contract";
+import { planSilentEngines, type SilentEngineId } from "../lib/engine-router";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
 import {
@@ -19,12 +24,19 @@ import {
   hasConfiguredKey,
   loadSettings,
   newProfileId,
-  type EngineMode,
   type ExtensionSettings,
 } from "../lib/settings";
 import { isSettingsSection, SETTINGS_SECTION_KEY, takeSettingsSection } from "../lib/navigation";
+import { parseShortcut, shortcutErrorKey, isValidShortcut } from "../lib/shortcut";
+import {
+  createTriggerRule,
+  hasDuplicateTrigger,
+  isValidTriggerToken,
+  type TriggerPlatform,
+  type TriggerRule,
+  type TriggerTone,
+} from "../lib/triggers";
 import { LanguageSelect } from "./LanguageSelect";
-import { WebAiPicker } from "./WebAiPicker";
 
 interface SettingsPageProps {
   variant: "popup" | "options";
@@ -47,12 +59,25 @@ interface ProfileDraft {
 const inputClass =
   "w-full rounded-xl border border-white/10 bg-ink-900 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15";
 
+const smallInputClass =
+  "w-full rounded-lg border border-white/10 bg-ink-900 px-2 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-600 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/15";
+
 const labelClass =
   "mb-1.5 block text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400";
 
-const cardClass = "rounded-2xl border border-white/10 bg-white/[0.03] p-4 shadow-2xl shadow-black/30";
+const cardClass =
+  "rounded-2xl border border-white/10 bg-white/[0.03] p-4 shadow-2xl shadow-black/30";
 
 const TONES: TranscreateTone[] = ["casual", "technical", "storytelling"];
+const TRIGGER_TONES: TriggerTone[] = ["default", ...TONES];
+const TRIGGER_PLATFORMS: TriggerPlatform[] = ["auto", "reddit", "x", "producthunt"];
+
+const ENGINE_LABEL: Record<SilentEngineId, "custom" | "ollama" | "browserAi" | "localModel"> = {
+  custom: "custom",
+  ollama: "ollama",
+  "browser-ai": "browserAi",
+  "local-model": "localModel",
+};
 
 function feedbackText(error: BackgroundError): string {
   const detail = error.details?.trim();
@@ -110,6 +135,49 @@ function SectionCard({
   );
 }
 
+function StatusDot({ tone }: { tone: "ready" | "partial" | "off" }) {
+  const color =
+    tone === "ready" ? "bg-emerald-400" : tone === "partial" ? "bg-amber-400" : "bg-slate-600";
+  return <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${color}`} />;
+}
+
+function EngineCard({
+  index,
+  title,
+  hint,
+  status,
+  tone,
+  children,
+}: {
+  index: number;
+  title: string;
+  hint: string;
+  status: string;
+  tone: "ready" | "partial" | "off";
+  children?: ReactNode;
+}) {
+  return (
+    <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2">
+          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border border-cyan-400/25 bg-cyan-400/10 text-[9px] font-bold text-cyan-200">
+            {index}
+          </span>
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-slate-200">{title}</p>
+            <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">{hint}</p>
+          </div>
+        </div>
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[9.5px] text-slate-300">
+          <StatusDot tone={tone} />
+          {status}
+        </span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function SettingsPage({ variant }: SettingsPageProps) {
   const { t, locale, systemLocale, previewLocale } = useI18n();
 
@@ -126,6 +194,15 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     status: "idle",
     progress: 0,
   });
+  const [localStatus, setLocalStatus] = useState<LocalModelStatus>({
+    supported: false,
+    downloaded: false,
+    modelId: DEFAULT_SETTINGS.localModelId,
+  });
+  const [localDownloading, setLocalDownloading] = useState(false);
+  const [shortcutInput, setShortcutInput] = useState(DEFAULT_SETTINGS.shortcut);
+  const [newTrigger, setNewTrigger] = useState("");
+  const [triggerError, setTriggerError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>({
     id: "",
@@ -134,10 +211,14 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     apiKey: "",
     model: DEFAULT_PROFILE.model,
   });
-  const [shortcutFallback, setShortcutFallback] = useState(false);
-  const [shortcutCopied, setShortcutCopied] = useState(false);
 
-  function applyDraft(profile: { id: string; name: string; baseUrl: string; apiKey: string; model: string }) {
+  function applyDraft(profile: {
+    id: string;
+    name: string;
+    baseUrl: string;
+    apiKey: string;
+    model: string;
+  }) {
     setDraft(profile);
     setEditingId(profile.id);
   }
@@ -151,7 +232,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       : t("settings.profiles.unnamed");
   }
 
-  /** Fold unsaved profile-form changes into a settings object before saving. */
   function withDraft(base: ExtensionSettings): ExtensionSettings {
     const id = editingId ?? base.activeProfileId;
     if (!id) {
@@ -171,23 +251,26 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   }
 
   async function refreshStatus() {
-    const [statusResponse, downloadResponse] = await Promise.all([
+    const [statusResponse, downloadResponse, localResponse] = await Promise.all([
       sendBackground({ type: "engines:status" }),
       sendBackground({ type: "browserai:download-status" }),
+      sendBackground({ type: "localmodel:status" }),
     ]);
     if (statusResponse.ok) {
       setEngineStatus(statusResponse.data);
-      // Auto-discovery: the status probe already lists installed Ollama models,
-      // so seed the picker without forcing another Detect click.
       if (statusResponse.data.ollamaReachable) {
         const names = statusResponse.data.ollamaModels;
         setOllamaModels((current) =>
           current.length > 0 ? current : names.map((name) => ({ name })),
         );
       }
+      setLocalStatus(statusResponse.data.localModel);
     }
     if (downloadResponse.ok) {
       setDownload(downloadResponse.data);
+    }
+    if (localResponse.ok) {
+      setLocalStatus(localResponse.data);
     }
   }
 
@@ -199,6 +282,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           return;
         }
         setSettings(loaded);
+        setShortcutInput(loaded.shortcut);
         const profile = activeProfile(loaded) ?? loaded.apiProfiles[0];
         if (profile) {
           applyDraft(profile);
@@ -229,8 +313,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     document.documentElement.lang = locale;
   }, [t, locale]);
 
-  // The popup's status/engine pill opens settings with a one-shot section
-  // marker; scroll once the form is on screen, then the marker is cleared.
   useEffect(() => {
     if (loading) {
       return;
@@ -249,8 +331,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       }
     });
 
-    // If the options page is already open, `openOptionsPage()` focuses it
-    // without remounting, so watch for the marker instead of only reading it.
     const onChanged = (
       changes: Record<string, { newValue?: unknown }>,
       areaName: string,
@@ -272,7 +352,6 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     };
   }, [loading]);
 
-  // Poll the background download state while the on-device model is fetching.
   useEffect(() => {
     if (download.status !== "downloading") {
       return;
@@ -292,6 +371,29 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     return () => window.clearInterval(timer);
   }, [download.status]);
 
+  useEffect(() => {
+    const busy =
+      localDownloading ||
+      localStatus.progress?.status === "downloading" ||
+      localStatus.progress?.status === "loading";
+    if (!busy) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void (async () => {
+        const response = await sendBackground({ type: "localmodel:status" });
+        if (!response.ok) {
+          return;
+        }
+        setLocalStatus(response.data);
+        if (response.data.downloaded) {
+          setLocalDownloading(false);
+        }
+      })();
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [localDownloading, localStatus.progress?.status]);
+
   function update<K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
     setFeedback(null);
@@ -300,18 +402,16 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   async function persist(next: ExtensionSettings): Promise<boolean> {
     const response = await sendBackground({ type: "settings:save", settings: next });
     if (!response.ok) {
-      setFeedback({ kind: "error", title: t("error.couldNotSave"), detail: feedbackText(response.error) });
+      setFeedback({
+        kind: "error",
+        title: t("error.couldNotSave"),
+        detail: feedbackText(response.error),
+      });
       return false;
     }
     setSettings(response.data);
+    setShortcutInput(response.data.shortcut);
     return true;
-  }
-
-  function chooseMode(mode: EngineMode) {
-    update("mode", mode);
-    if (mode === "ollama") {
-      void detectOllamaModels(settings.ollamaBaseUrl);
-    }
   }
 
   async function detectOllamaModels(baseUrl: string) {
@@ -358,10 +458,32 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSaving(true);
     setFeedback(null);
 
-    const saved = await persist(withDraft(settings));
+    if (!isValidShortcut(shortcutInput)) {
+      const parsed = parseShortcut(shortcutInput);
+      setFeedback({
+        kind: "error",
+        title: t("settings.shortcutNotSaved"),
+        detail: parsed.ok ? undefined : t(shortcutErrorKey(parsed.error)),
+      });
+      return;
+    }
+
+    const invalidTrigger = settings.triggers.find((rule) => !isValidTriggerToken(rule.token));
+    if (invalidTrigger) {
+      setFeedback({ kind: "error", title: t("settings.triggerInvalid") });
+      return;
+    }
+    const tokens = settings.triggers.map((rule) => rule.token.trim());
+    if (new Set(tokens).size !== tokens.length) {
+      setFeedback({ kind: "error", title: t("settings.triggerDuplicate") });
+      return;
+    }
+
+    setSaving(true);
+    const next = withDraft({ ...settings, shortcut: shortcutInput });
+    const saved = await persist(next);
     setSaving(false);
 
     if (saved) {
@@ -382,6 +504,30 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           detail: response.data.message,
         });
       }
+    }
+  }
+
+  async function downloadLocal() {
+    setLocalDownloading(true);
+    setFeedback(null);
+    const response = await sendBackground({ type: "localmodel:download" });
+    if (!response.ok) {
+      setLocalDownloading(false);
+      setFeedback({
+        kind: "error",
+        title: t("settings.localModel.failed", { message: describeError(response.error) }),
+      });
+      return;
+    }
+    setLocalStatus(response.data);
+    if (!response.data.downloaded) {
+      setLocalDownloading(false);
+      setFeedback({
+        kind: "error",
+        title: t("settings.localModel.failed", {
+          message: response.data.message ?? t("settings.engineUnavailable"),
+        }),
+      });
     }
   }
 
@@ -485,69 +631,57 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     }
   }
 
-  async function openShortcutSettings() {
-    setShortcutFallback(false);
-    try {
-      await browser.tabs.create({ url: "chrome://extensions/shortcuts" });
-    } catch {
-      setShortcutFallback(true);
-    }
+  function updateTrigger(id: string, patch: Partial<TriggerRule>) {
+    update(
+      "triggers",
+      settings.triggers.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)),
+    );
   }
 
-  async function copyShortcutUrl() {
-    try {
-      await navigator.clipboard.writeText(t("settings.shortcutsUrl"));
-      setShortcutCopied(true);
-      window.setTimeout(() => setShortcutCopied(false), 1_800);
-    } catch {
-      setShortcutFallback(true);
+  function addTrigger() {
+    const token = newTrigger.trim();
+    if (!isValidTriggerToken(token)) {
+      setTriggerError(t("settings.triggerInvalid"));
+      return;
     }
+    if (hasDuplicateTrigger(settings.triggers, token)) {
+      setTriggerError(t("settings.triggerDuplicate"));
+      return;
+    }
+    update("triggers", [...settings.triggers, createTriggerRule(token)]);
+    setNewTrigger("");
+    setTriggerError(null);
   }
 
-  function browserAiBadgeText(status: EngineStatus | null): string {
-    if (!status) {
-      return t("status.checking");
-    }
-    switch (status.browserAi) {
-      case "available":
-        return t("status.available");
-      case "downloadable":
-        return t("status.downloadable");
-      case "downloading":
-        return t("status.downloading");
-      case "unavailable":
-        return t("status.unavailable");
-      default:
-        return t("status.unknown");
-    }
-  }
-
-  function browserAiBadgeTone(status: EngineStatus | null): string {
-    switch (status?.browserAi) {
-      case "available":
-        return "border-emerald-400/25 bg-emerald-400/10 text-emerald-300";
-      case "downloadable":
-      case "downloading":
-        return "border-amber-400/25 bg-amber-400/10 text-amber-300";
-      case "unavailable":
-        return "border-slate-400/20 bg-slate-400/10 text-slate-400";
-      default:
-        return "border-white/10 bg-white/5 text-slate-400";
-    }
+  function deleteTrigger(id: string) {
+    update(
+      "triggers",
+      settings.triggers.filter((rule) => rule.id !== id),
+    );
   }
 
   const configured = hasConfiguredKey(settings);
-  const modeBadge =
-    settings.mode === "custom"
-      ? configured
-        ? { text: t("settings.headerKeyConfigured"), tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" }
-        : { text: t("settings.headerKeyOptional"), tone: "border-amber-400/25 bg-amber-400/10 text-amber-300", dot: "bg-amber-400" }
-      : settings.mode === "ollama"
-        ? { text: t("settings.headerLocalNoKey"), tone: "border-cyan-400/25 bg-cyan-400/10 text-cyan-300", dot: "bg-cyan-400" }
-        : { text: t("settings.headerNoKeyNeeded"), tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" };
+  const shortcutParsed = parseShortcut(shortcutInput);
+  const shortcutError = shortcutParsed.ok ? null : t(shortcutErrorKey(shortcutParsed.error));
+  const enginesAvailable = engineStatus
+    ? planSilentEngines({
+        custom: engineStatus.customConfigured,
+        ollama: engineStatus.ollamaReachable,
+        browserAi: engineStatus.browserAi === "available",
+        localModel: engineStatus.localModel.supported,
+      })
+    : [];
+  const primaryEngine = enginesAvailable[0];
+
+  const modeBadge = configured
+    ? { text: t("settings.headerKeyConfigured"), tone: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300", dot: "bg-emerald-400" }
+    : primaryEngine === "ollama" || primaryEngine === "browser-ai" || primaryEngine === "local-model"
+      ? { text: t("settings.headerLocalNoKey"), tone: "border-cyan-400/25 bg-cyan-400/10 text-cyan-300", dot: "bg-cyan-400" }
+      : { text: t("settings.headerNoKeyNeeded"), tone: "border-amber-400/25 bg-amber-400/10 text-amber-300", dot: "bg-amber-400" };
 
   const systemLabel = languageNativeName(detectLanguage(systemLanguageTag()));
-  const systemUiLabel = UI_LANGUAGES.find((language) => language.code === systemLocale)?.nativeName ?? "English";
+  const systemUiLabel =
+    UI_LANGUAGES.find((language) => language.code === systemLocale)?.nativeName ?? "English";
 
   const nativeOptions = [
     {
@@ -574,6 +708,18 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       englishName: language.englishName,
     })),
   ];
+
+  const targetOptions = [
+    { value: "auto", label: t("settings.targetLanguageAuto") },
+    ...LANGUAGES.map((language) => ({
+      value: language.code,
+      label: `${language.nativeName} · ${language.englishName}`,
+    })),
+  ];
+
+  const localProgress = localStatus.progress;
+  const localPercent =
+    typeof localProgress?.percent === "number" ? Math.round(localProgress.percent) : undefined;
 
   if (loading) {
     return (
@@ -674,173 +820,231 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             title={t("settings.sectionEngines")}
             hint={t("settings.sectionEnginesHint")}
           >
-            <fieldset>
-              <legend className={labelClass}>{t("settings.modeLegend")}</legend>
-              <div role="radiogroup" aria-label={t("settings.modeLegend")} className="grid gap-2 sm:grid-cols-3">
-                {(["zero", "ollama", "custom"] as const).map((mode) => {
-                  const active = settings.mode === mode;
-                  return (
-                    <label
-                      key={mode}
-                      className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2.5 transition ${
-                        active
-                          ? "border-cyan-400/40 bg-cyan-400/[0.07]"
-                          : "border-white/10 bg-white/[0.02] hover:border-white/20"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="mode"
-                        value={mode}
-                        checked={active}
-                        onChange={() => chooseMode(mode)}
-                        className="mt-1 h-3.5 w-3.5 accent-cyan-400"
-                      />
-                      <span>
-                        <span className="block text-[12px] font-semibold text-slate-100">
-                          {t(`mode.${mode}.title`)}
-                        </span>
-                        <span className="mt-0.5 block text-[10.5px] leading-relaxed text-slate-500">
-                          {t(`mode.${mode}.detail`)}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400">
+                {t("settings.engineOrder")}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  void refreshStatus();
+                }}
+                className="rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
+              >
+                {t("common.retry")}
+              </button>
+            </div>
 
-            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[12px] font-semibold text-slate-200">
-                    {t("settings.zero.title")}
+            <EngineCard
+              index={1}
+              title={t("settings.engineCustom")}
+              hint={t("settings.engineCustomHint")}
+              status={configured ? t("settings.engineReady") : t("settings.engineNotConfigured")}
+              tone={configured ? "ready" : "off"}
+            >
+              <div className="space-y-3">
+                {settings.apiProfiles.length === 0 ? (
+                  <p className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10.5px] text-slate-500">
+                    {t("settings.profiles.empty")}
                   </p>
-                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                    {t("settings.zero.detail")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void refreshStatus();
-                  }}
-                  className="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[10px] font-medium text-slate-300 transition hover:bg-white/10"
-                >
-                  {t("settings.zero.recheck")}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${browserAiBadgeTone(engineStatus)}`}>
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  {t("settings.zero.builtIn", { status: browserAiBadgeText(engineStatus) })}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${
-                    engineStatus?.ollamaReachable
-                      ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
-                      : "border-white/10 bg-white/5 text-slate-400"
-                  }`}
-                >
-                  {t("settings.zero.ollama", {
-                    status: engineStatus?.ollamaReachable
-                      ? t("settings.zero.ollamaDetected", {
-                          count: engineStatus.ollamaModels.length,
-                        })
-                      : t("settings.zero.ollamaNotDetected"),
-                  })}
-                </span>
-              </div>
-
-              <div>
-                <p className={`${labelClass} mb-2`}>{t("settings.webAi")}</p>
-                <WebAiPicker
-                  value={settings.webAiTarget}
-                  customName={settings.customWebAiName}
-                  customUrl={settings.customWebAiUrl}
-                  onChangeTarget={(value) => update("webAiTarget", value)}
-                  onChangeCustomName={(value) => update("customWebAiName", value)}
-                  onChangeCustomUrl={(value) => update("customWebAiUrl", value)}
-                  tone="dark"
-                />
-                <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
-                  {t("settings.webAiHint")}
-                </p>
-              </div>
-            </section>
-
-            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[12px] font-semibold text-slate-200">
-                    {t("settings.builtIn.title")}
-                  </p>
-                  <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                    {t("settings.builtIn.detail")}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${browserAiBadgeTone(engineStatus)}`}
-                >
-                  {browserAiBadgeText(engineStatus)}
-                </span>
-              </div>
-
-              {download.status === "downloading" ? (
-                <div className="space-y-1.5">
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-emerald-400 transition-all duration-500"
-                      style={{ width: `${Math.round(download.progress * 100)}%` }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-slate-500">
-                    {t("settings.builtIn.downloading", {
-                      percent: Math.round(download.progress * 100),
+                ) : (
+                  <ul className="space-y-1.5">
+                    {settings.apiProfiles.map((profile) => {
+                      const active = profile.id === settings.activeProfileId;
+                      return (
+                        <li
+                          key={profile.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition ${
+                            active
+                              ? "border-emerald-400/30 bg-emerald-400/[0.06]"
+                              : "border-white/10 bg-white/[0.02]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => useProfile(profile)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <span className="truncate text-[11.5px] font-semibold text-slate-100">
+                                {displayProfileName(profile)}
+                              </span>
+                              {active ? (
+                                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[8.5px] font-medium text-emerald-300">
+                                  {t("common.active")}
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+                              {profile.model || DEFAULT_PROFILE.model} · {profile.baseUrl || DEFAULT_PROFILE.baseUrl}
+                            </span>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {active ? null : (
+                              <button
+                                type="button"
+                                onClick={() => useProfile(profile)}
+                                className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10"
+                              >
+                                {t("common.use")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void testProfile(profile);
+                              }}
+                              disabled={testingProfileId !== null}
+                              className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+                            >
+                              {testingProfileId === profile.id ? "…" : t("common.test")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteProfile(profile)}
+                              className="rounded-lg border border-rose-400/20 px-1.5 py-1 text-[9.5px] text-rose-300 transition hover:bg-rose-400/10"
+                            >
+                              {t("common.delete")}
+                            </button>
+                          </div>
+                        </li>
+                      );
                     })}
-                  </p>
+                  </ul>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label={t("settings.profiles.name")} htmlFor="profileName">
+                    <input
+                      id="profileName"
+                      name="profileName"
+                      type="text"
+                      autoComplete="off"
+                      className={inputClass}
+                      placeholder={t("settings.profiles.namePlaceholder")}
+                      value={draft.name}
+                      onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                    />
+                  </Field>
+
+                  <Field label={t("settings.profiles.model")} htmlFor="profileModel">
+                    <input
+                      id="profileModel"
+                      name="profileModel"
+                      type="text"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className={inputClass}
+                      placeholder={t("settings.profiles.modelPlaceholder")}
+                      value={draft.model}
+                      onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
+                    />
+                  </Field>
                 </div>
-              ) : null}
 
-              {download.status === "done" || engineStatus?.browserAi === "available" ? (
-                <p className="text-[10.5px] text-emerald-300">{t("settings.builtIn.ready")}</p>
-              ) : null}
-              {download.status === "error" ? (
-                <p className="text-[10.5px] leading-relaxed text-rose-300">
-                  {t("settings.builtIn.failed")}
-                  {download.message ? ` ${download.message}` : ""}
-                </p>
-              ) : null}
-              {engineStatus?.browserAi === "unavailable" ? (
-                <p className="text-[10.5px] text-slate-500">{t("settings.builtIn.unavailable")}</p>
-              ) : null}
-
-              {engineStatus?.browserAi === "downloadable" ||
-              (engineStatus?.browserAi === "unknown" && download.status === "idle") ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void startDownload();
-                  }}
-                  disabled={download.status === "downloading"}
-                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                <Field
+                  label={t("settings.profiles.baseUrl")}
+                  htmlFor="profileBaseUrl"
+                  hint={t("settings.profiles.baseUrlHint")}
                 >
-                  {t("settings.builtIn.startDownload")}
-                </button>
-              ) : null}
-            </section>
+                  <input
+                    id="profileBaseUrl"
+                    name="profileBaseUrl"
+                    type="url"
+                    spellCheck={false}
+                    autoComplete="off"
+                    className={inputClass}
+                    placeholder={DEFAULT_PROFILE.baseUrl}
+                    value={draft.baseUrl}
+                    onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
+                  />
+                </Field>
 
-            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-              <div>
-                <p className="text-[12px] font-semibold text-slate-200">
-                  {t("settings.ollama.title")}
+                <Field
+                  label={t("settings.profiles.apiKey")}
+                  htmlFor="profileApiKey"
+                  hint={t("settings.profiles.apiKeyHint")}
+                >
+                  <div className="relative">
+                    <input
+                      id="profileApiKey"
+                      name="profileApiKey"
+                      type={showKey ? "text" : "password"}
+                      spellCheck={false}
+                      autoComplete="off"
+                      className={`${inputClass} pr-16 font-mono`}
+                      placeholder="sk-…"
+                      value={draft.apiKey}
+                      onChange={(event) => setDraft((current) => ({ ...current, apiKey: event.target.value }))}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey((visible) => !visible)}
+                      className="absolute inset-y-0 right-0 rounded-r-xl px-3 text-[10.5px] font-medium text-slate-400 transition hover:text-cyan-300"
+                      aria-label={showKey ? t("popup.hideKey") : t("popup.showKey")}
+                    >
+                      {showKey ? t("common.hide") : t("common.show")}
+                    </button>
+                  </div>
+                </Field>
+
+                <p className="text-[10px] text-slate-500">
+                  {editingId
+                    ? t("settings.profiles.editHint", {
+                        name: displayProfileName({ id: editingId, name: draft.name }),
+                      })
+                    : t("settings.profiles.newHint")}
                 </p>
-                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                  {t("settings.ollama.detail")}
-                </p>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={saveProfileChanges}
+                    className="inline-flex items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-[11.5px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15"
+                  >
+                    {t("settings.profiles.saveProfile")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveProfileAsNew}
+                    className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/[0.08]"
+                  >
+                    {t("settings.profiles.saveNew")}
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void testProfile();
+                    }}
+                    disabled={testingProfileId !== null}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {testingProfileId !== null ? (
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-500 border-t-cyan-300" />
+                    ) : null}
+                    {testingProfileId !== null ? t("common.testing") : t("settings.profiles.testActive")}
+                  </button>
+                  <p className="text-[9.5px] text-slate-500">{t("settings.profiles.testHint")}</p>
+                </div>
               </div>
+            </EngineCard>
 
+            <EngineCard
+              index={2}
+              title={t("settings.engineOllama")}
+              hint={t("settings.engineOllamaHint")}
+              status={
+                engineStatus
+                  ? engineStatus.ollamaReachable
+                    ? t("settings.engineReady")
+                    : t("settings.engineUnavailable")
+                  : t("settings.engineChecking")
+              }
+              tone={engineStatus?.ollamaReachable ? "ready" : "off"}
+            >
               <Field
                 label={t("settings.ollama.baseUrl")}
                 htmlFor="ollamaBaseUrl"
@@ -918,205 +1122,168 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                   />
                 )}
               </Field>
-            </section>
+            </EngineCard>
 
-            <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
-              <div>
-                <p className="text-[12px] font-semibold text-slate-200">
-                  {t("settings.custom.title")}
-                </p>
-                <p className="mt-1 text-[10.5px] leading-relaxed text-slate-500">
-                  {t("settings.custom.detail")}
-                </p>
-              </div>
-
-              {settings.apiProfiles.length === 0 ? (
-                <p className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10.5px] text-slate-500">
-                  {t("settings.profiles.empty")}
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {settings.apiProfiles.map((profile) => {
-                    const active = profile.id === settings.activeProfileId;
-                    return (
-                      <li
-                        key={profile.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition ${
-                          active
-                            ? "border-emerald-400/30 bg-emerald-400/[0.06]"
-                            : "border-white/10 bg-white/[0.02]"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => useProfile(profile)}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <span className="truncate text-[11.5px] font-semibold text-slate-100">
-                              {displayProfileName(profile)}
-                            </span>
-                            {active ? (
-                              <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-1.5 py-0.5 text-[8.5px] font-medium text-emerald-300">
-                                {t("common.active")}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="mt-0.5 block truncate text-[10px] text-slate-500">
-                            {profile.model || DEFAULT_PROFILE.model} · {profile.baseUrl || DEFAULT_PROFILE.baseUrl}
-                          </span>
-                        </button>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {active ? null : (
-                            <button
-                              type="button"
-                              onClick={() => useProfile(profile)}
-                              className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10"
-                            >
-                              {t("common.use")}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void testProfile(profile);
-                            }}
-                            disabled={testingProfileId !== null}
-                            className="rounded-lg border border-white/10 px-1.5 py-1 text-[9.5px] text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
-                          >
-                            {testingProfileId === profile.id ? "…" : t("common.test")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteProfile(profile)}
-                            className="rounded-lg border border-rose-400/20 px-1.5 py-1 text-[9.5px] text-rose-300 transition hover:bg-rose-400/10"
-                          >
-                            {t("common.delete")}
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.profiles.name")} htmlFor="profileName">
-                  <input
-                    id="profileName"
-                    name="profileName"
-                    type="text"
-                    autoComplete="off"
-                    className={inputClass}
-                    placeholder={t("settings.profiles.namePlaceholder")}
-                    value={draft.name}
-                    onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-                  />
-                </Field>
-
-                <Field label={t("settings.profiles.model")} htmlFor="profileModel">
-                  <input
-                    id="profileModel"
-                    name="profileModel"
-                    type="text"
-                    spellCheck={false}
-                    autoComplete="off"
-                    className={inputClass}
-                    placeholder={t("settings.profiles.modelPlaceholder")}
-                    value={draft.model}
-                    onChange={(event) => setDraft((current) => ({ ...current, model: event.target.value }))}
-                  />
-                </Field>
-              </div>
-
-              <Field
-                label={t("settings.profiles.baseUrl")}
-                htmlFor="profileBaseUrl"
-                hint={t("settings.profiles.baseUrlHint")}
-              >
-                <input
-                  id="profileBaseUrl"
-                  name="profileBaseUrl"
-                  type="url"
-                  spellCheck={false}
-                  autoComplete="off"
-                  className={inputClass}
-                  placeholder={DEFAULT_PROFILE.baseUrl}
-                  value={draft.baseUrl}
-                  onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
-                />
-              </Field>
-
-              <Field
-                label={t("settings.profiles.apiKey")}
-                htmlFor="profileApiKey"
-                hint={t("settings.profiles.apiKeyHint")}
-              >
-                <div className="relative">
-                  <input
-                    id="profileApiKey"
-                    name="profileApiKey"
-                    type={showKey ? "text" : "password"}
-                    spellCheck={false}
-                    autoComplete="off"
-                    className={`${inputClass} pr-16 font-mono`}
-                    placeholder="sk-…"
-                    value={draft.apiKey}
-                    onChange={(event) => setDraft((current) => ({ ...current, apiKey: event.target.value }))}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((visible) => !visible)}
-                    className="absolute inset-y-0 right-0 rounded-r-xl px-3 text-[10.5px] font-medium text-slate-400 transition hover:text-cyan-300"
-                    aria-label={showKey ? t("popup.hideKey") : t("popup.showKey")}
-                  >
-                    {showKey ? t("common.hide") : t("common.show")}
-                  </button>
+            <EngineCard
+              index={3}
+              title={t("settings.engineBuiltIn")}
+              hint={t("settings.engineBuiltInHint")}
+              status={
+                engineStatus
+                  ? engineStatus.browserAi === "available"
+                    ? t("settings.engineReady")
+                    : engineStatus.browserAi === "downloadable" || engineStatus.browserAi === "downloading"
+                      ? t("status.downloadable")
+                      : t("settings.engineUnavailable")
+                  : t("settings.engineChecking")
+              }
+              tone={engineStatus?.browserAi === "available" ? "ready" : "partial"}
+            >
+              {download.status === "downloading" ? (
+                <div className="space-y-1.5">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-emerald-400 transition-all duration-500"
+                      style={{ width: `${Math.round(download.progress * 100)}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    {t("settings.builtIn.downloading", {
+                      percent: Math.round(download.progress * 100),
+                    })}
+                  </p>
                 </div>
-              </Field>
+              ) : null}
 
-              <p className="text-[10px] text-slate-500">
-                {editingId
-                  ? t("settings.profiles.editHint", {
-                      name: displayProfileName({ id: editingId, name: draft.name }),
-                    })
-                  : t("settings.profiles.newHint")}
-              </p>
+              {download.status === "done" || engineStatus?.browserAi === "available" ? (
+                <p className="text-[10.5px] text-emerald-300">{t("settings.builtIn.ready")}</p>
+              ) : null}
+              {download.status === "error" ? (
+                <p className="text-[10.5px] leading-relaxed text-rose-300">
+                  {t("settings.builtIn.failed")}
+                  {download.message ? ` ${download.message}` : ""}
+                </p>
+              ) : null}
+              {engineStatus?.browserAi === "unavailable" ? (
+                <p className="text-[10.5px] text-slate-500">{t("settings.builtIn.unavailable")}</p>
+              ) : null}
 
-              <div className="grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={saveProfileChanges}
-                  className="inline-flex items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-[11.5px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15"
-                >
-                  {t("settings.profiles.saveProfile")}
-                </button>
-                <button
-                  type="button"
-                  onClick={saveProfileAsNew}
-                  className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/[0.08]"
-                >
-                  {t("settings.profiles.saveNew")}
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
+              {engineStatus?.browserAi === "downloadable" ||
+              (engineStatus?.browserAi === "unknown" && download.status === "idle") ? (
                 <button
                   type="button"
                   onClick={() => {
-                    void testProfile();
+                    void startDownload();
                   }}
-                  disabled={testingProfileId !== null}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[11.5px] font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={download.status === "downloading"}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
                 >
-                  {testingProfileId !== null ? (
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-500 border-t-cyan-300" />
-                  ) : null}
-                  {testingProfileId !== null ? t("common.testing") : t("settings.profiles.testActive")}
+                  {t("settings.builtIn.startDownload")}
                 </button>
-                <p className="text-[9.5px] text-slate-500">{t("settings.profiles.testHint")}</p>
+              ) : null}
+            </EngineCard>
+
+            <EngineCard
+              index={4}
+              title={t("settings.engineLocal")}
+              hint={t("settings.engineLocalHint")}
+              status={
+                !localStatus.supported
+                  ? t("settings.engineUnavailable")
+                  : localStatus.downloaded
+                    ? t("settings.engineReady")
+                    : t("settings.engineNotConfigured")
+              }
+              tone={!localStatus.supported ? "off" : localStatus.downloaded ? "ready" : "partial"}
+            >
+              <p className="text-[10.5px] leading-relaxed text-slate-500">
+                {t("settings.localModel.detail")}
+              </p>
+
+              <Field
+                label={t("settings.localModel.model")}
+                htmlFor="localModelId"
+                hint={t("settings.localModel.modelHint")}
+              >
+                <input
+                  id="localModelId"
+                  name="localModelId"
+                  type="text"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className={inputClass}
+                  value={settings.localModelId}
+                  onChange={(event) => update("localModelId", event.target.value)}
+                />
+              </Field>
+
+              <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${
+                    localStatus.downloaded
+                      ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
+                      : "border-white/10 bg-white/5 text-slate-400"
+                  }`}
+                >
+                  <StatusDot tone={localStatus.downloaded ? "ready" : "off"} />
+                  {localStatus.downloaded
+                    ? t("settings.localModel.downloaded")
+                    : t("settings.localModel.notDownloaded")}
+                </span>
+                {localStatus.device ? (
+                  <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-slate-400">
+                    {t("settings.localModel.runtime", { device: localStatus.device })}
+                  </span>
+                ) : null}
               </div>
-            </section>
+
+              {localProgress?.status === "downloading" || localProgress?.status === "loading" ? (
+                <div className="space-y-1.5">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-emerald-400 transition-all duration-500"
+                      style={{ width: `${localPercent ?? 8}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    {localPercent !== undefined
+                      ? t("settings.localModel.downloading", { percent: localPercent })
+                      : t("inline.loading")}
+                  </p>
+                </div>
+              ) : null}
+
+              {!localStatus.supported ? (
+                <p className="text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.localModel.unsupported")}
+                  {localStatus.message ? ` ${localStatus.message}` : ""}
+                </p>
+              ) : localStatus.message && localProgress?.status === "error" ? (
+                <p className="text-[10.5px] leading-relaxed text-rose-300">
+                  {t("settings.localModel.failed", { message: localStatus.message })}
+                </p>
+              ) : null}
+
+              {localStatus.supported ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void downloadLocal();
+                  }}
+                  disabled={localDownloading}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                >
+                  {localDownloading ? (
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />
+                  ) : null}
+                  {localDownloading
+                    ? t("inline.loading")
+                    : localStatus.downloaded
+                      ? t("settings.localModel.downloaded")
+                      : t("settings.localModel.download")}
+                </button>
+              ) : null}
+            </EngineCard>
           </SectionCard>
 
           <SectionCard id="tc-section-persona" index={3} title={t("settings.sectionPersona")}>
@@ -1198,44 +1365,173 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             </div>
           </SectionCard>
 
-          <SectionCard id="tc-section-shortcuts" index={4} title={t("settings.sectionShortcuts")}>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
-              <div>
-                <p className="text-[11.5px] font-semibold text-slate-200">
-                  {t("settings.shortcut")}
-                </p>
-                <p className="mt-0.5 text-[10px] text-slate-500">{t("settings.shortcutValue")}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void openShortcutSettings();
-                }}
-                className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 transition hover:bg-white/10"
+          <SectionCard
+            id="tc-section-shortcuts"
+            index={4}
+            title={t("settings.sectionShortcuts")}
+            hint={t("settings.sectionShortcutsHint")}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label={t("settings.shortcut")}
+                htmlFor="inlineShortcut"
+                hint={t("settings.shortcutHint")}
               >
-                {t("settings.openShortcuts")}
-              </button>
+                <input
+                  id="inlineShortcut"
+                  name="inlineShortcut"
+                  type="text"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className={`${inputClass} font-mono ${
+                    shortcutError ? "border-rose-400/50 focus:border-rose-400/70" : ""
+                  }`}
+                  value={shortcutInput}
+                  onChange={(event) => {
+                    setShortcutInput(event.target.value);
+                    setFeedback(null);
+                  }}
+                />
+                {shortcutError ? (
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-rose-300">{shortcutError}</p>
+                ) : (
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-emerald-300">
+                    {shortcutParsed.ok ? shortcutParsed.label : ""}
+                  </p>
+                )}
+              </Field>
+
+              <Field
+                label={t("settings.targetLanguage")}
+                htmlFor="targetLanguage"
+                hint={t("settings.targetLanguageHint")}
+              >
+                <select
+                  id="targetLanguage"
+                  name="targetLanguage"
+                  className={inputClass}
+                  value={settings.targetLang}
+                  onChange={(event) =>
+                    update("targetLang", event.target.value as ExtensionSettings["targetLang"])
+                  }
+                >
+                  {targetOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="flex-1 truncate rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 font-mono text-[10.5px] text-slate-300">
-                {t("settings.shortcutsUrl")}
-              </code>
-              <button
-                type="button"
-                onClick={() => {
-                  void copyShortcutUrl();
-                }}
-                className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 transition hover:bg-white/10"
-              >
-                {shortcutCopied ? t("settings.copiedUrl") : t("settings.copyUrl")}
-              </button>
-            </div>
-            {shortcutFallback ? (
-              <p className="rounded-lg border border-amber-400/20 bg-amber-400/[0.07] px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/90">
-                {t("error.shortcutsBlocked", { url: t("settings.shortcutsUrl") })}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <p className={labelClass}>{t("settings.triggers")}</p>
+                <span className="text-[9.5px] text-slate-500">{t("settings.triggerServer")}</span>
+              </div>
+              <p className="mb-2 text-[10.5px] leading-relaxed text-slate-500">
+                {t("settings.triggersHint")}
               </p>
-            ) : null}
+
+              <div className="space-y-1.5">
+                {settings.triggers.length === 0 ? (
+                  <p className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10.5px] text-slate-500">
+                    {t("settings.triggerAdd")}
+                  </p>
+                ) : null}
+                {settings.triggers.map((rule) => {
+                  const tokenValid = isValidTriggerToken(rule.token);
+                  return (
+                    <div
+                      key={rule.id}
+                      className="grid grid-cols-1 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] px-2.5 py-2 sm:grid-cols-[1.1fr_1fr_1fr_auto]"
+                    >
+                      <input
+                        aria-label={t("settings.triggerToken")}
+                        className={`${smallInputClass} font-mono ${
+                          tokenValid ? "" : "border-rose-400/50"
+                        }`}
+                        value={rule.token}
+                        onChange={(event) => updateTrigger(rule.id, { token: event.target.value })}
+                      />
+                      <select
+                        aria-label={t("settings.triggerTone")}
+                        className={smallInputClass}
+                        value={rule.tone}
+                        onChange={(event) =>
+                          updateTrigger(rule.id, { tone: event.target.value as TriggerTone })
+                        }
+                      >
+                        {TRIGGER_TONES.map((tone) => (
+                          <option key={tone} value={tone}>
+                            {tone === "default" ? t("settings.triggerToneDefault") : t(`tone.${tone}`)}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={t("settings.triggerPlatform")}
+                        className={smallInputClass}
+                        value={rule.platform}
+                        onChange={(event) =>
+                          updateTrigger(rule.id, {
+                            platform: event.target.value as TriggerPlatform,
+                          })
+                        }
+                      >
+                        {TRIGGER_PLATFORMS.map((platform) => (
+                          <option key={platform} value={platform}>
+                            {platform === "auto"
+                              ? t("settings.triggerAuto")
+                              : platform === "producthunt"
+                                ? "Product Hunt"
+                                : platform === "reddit"
+                                  ? "Reddit"
+                                  : "X"}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => deleteTrigger(rule.id)}
+                        aria-label={t("settings.triggerDelete")}
+                        className="rounded-lg border border-rose-400/20 px-2 py-1.5 text-[10px] text-rose-300 transition hover:bg-rose-400/10"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  aria-label={t("settings.triggerAdd")}
+                  className={`${smallInputClass} max-w-[180px] font-mono`}
+                  placeholder={t("settings.triggerNewToken")}
+                  value={newTrigger}
+                  onChange={(event) => {
+                    setNewTrigger(event.target.value);
+                    setTriggerError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addTrigger();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={addTrigger}
+                  className="rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-200 transition hover:bg-cyan-400/15"
+                >
+                  {t("settings.triggerAdd")}
+                </button>
+              </div>
+              {triggerError ? (
+                <p className="mt-1.5 text-[10.5px] text-rose-300">{triggerError}</p>
+              ) : null}
+            </div>
 
             <div>
               <p className="mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-slate-400">
@@ -1278,7 +1574,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || shortcutError !== null}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-emerald-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? (
@@ -1293,7 +1589,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             <span>
               {t("settings.shortcut")}:{" "}
               <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-300">
-                Alt+Shift+T
+                {shortcutParsed.ok ? shortcutParsed.label : "Alt+T"}
               </kbd>
             </span>
             <button

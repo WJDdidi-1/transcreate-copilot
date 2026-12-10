@@ -1,6 +1,6 @@
 # TransCreate Copilot Privacy Policy
 
-**Effective date:** December 9, 2026  
+**Effective date:** December 10, 2026
 **Applies to:** the TransCreate Copilot Chrome extension (Manifest V3) and the source code in the
 [transcreate-copilot](https://github.com/WJDdidi-1/transcreate-copilot) repository.
 
@@ -38,10 +38,10 @@ Specifically, the extension does not collect or transmit to the project:
 The extension stores its settings in `chrome.storage.local`, which belongs to your browser profile.
 The stored object may contain:
 
-- the selected engine mode (zero-key, local Ollama, or custom API);
 - the API base URL, model name, and optional API key for a custom OpenAI-compatible endpoint;
 - the local Ollama base URL and model name;
-- your native language, persona/bio text, and selected target web AI.
+- the local model id used by the offline engine;
+- your interface/native/output languages, persona/bio text, in-place shortcut, and text triggers.
 
 These values are used only to make the extension work the way you configured it. The optional API
 key is used only to authenticate requests to the endpoint **you** entered. It is never sent to the
@@ -60,10 +60,14 @@ it never receives one.
 
 The extension only processes page text or drafts when **you explicitly trigger an action**:
 
+- typing a text trigger such as `/tc ` at the end of a draft, pressing your in-place shortcut
+  (`Alt+T` by default), or clicking the micro ✦ icon;
 - selecting text and clicking **Read the vibe**;
-- opening the drawer and clicking **Generate 3 variants** or **Build zero-key super prompt**;
-- clicking **Copy**, **Insert**, or **Copy prompt and open**;
-- clicking **Test connection** or scanning for local Ollama models in settings.
+- opening the drawer and clicking **Generate 3 variants**;
+- clicking **Copy**, **Insert**, **Test connection**, or scanning for local Ollama models.
+
+A trigger or shortcut is an explicit action: the draft in that field is read only to perform the
+rewrite you asked for. Nothing is sent while you type, and nothing is read from other fields.
 
 Content scripts run only on Reddit, X (including twitter.com), and Product Hunt. They do not read
 or modify other websites. On those sites the content script reads the current text selection so it
@@ -75,31 +79,37 @@ Depending on the engine you selected, the text you submitted (plus the settings 
 request, such as target platform, native language, tone, and an optional persona/context snippet)
 is sent to:
 
-1. **Chrome's built-in on-device AI** — processed locally by your browser. No network request is
-   made by the extension. Chrome itself may download model components as part of normal browser
-   operation, under Google's terms.
+The silent router tries these engines in this exact order, and the first one that succeeds produces
+the result:
+
+1. **Your own OpenAI-compatible endpoint** — the API base URL and key you saved. That provider
+   processes the request under its own privacy policy and terms. Examples include OpenAI,
+   OpenRouter, Groq, or a self-hosted gateway; the project does not control those services.
 2. **Your local Ollama server** — normally `http://localhost:11434` or `http://127.0.0.1:11434` on
    your own computer. The request stays on your machine unless you deliberately configure a remote
    Ollama host.
-3. **Your own OpenAI-compatible endpoint** — the API base URL and key you saved. If a key is saved,
-   this endpoint may be used directly or as a fallback before the prompt bridge. That provider
-   processes the request under its own privacy policy and terms. Examples include OpenAI,
-   OpenRouter, Groq, or a self-hosted gateway; the project does not control those services.
-4. **A third-party web AI you choose to open** — the zero-key bridge assembles a prompt locally,
-   copies it to your clipboard, and opens ChatGPT, Gemini, Claude, or DeepSeek in a new tab. Where
-   the provider supports it, the prompt is also placed in the page URL's query string. If you paste
-   and send the prompt there, that provider processes it under its own privacy policy. The bridge
-   itself does not send your text to the project.
+3. **Chrome's built-in on-device AI** — processed locally by your browser. No network request is
+   made by the extension. Chrome itself may download model components as part of normal browser
+   operation, under Google's terms.
+4. **The offline ONNX model** — `@huggingface/transformers` runs in an extension offscreen document.
+   The first use downloads model weights (for example
+   `onnx-community/Qwen2.5-1.5B-Instruct`) from `huggingface.co` and stores them in the browser
+   cache. After that the model runs entirely on your device; later rewrites make no network request.
+   The project receives nothing from the download.
+
+No engine opens ChatGPT, Gemini, Claude, DeepSeek, or any other tab. The extension never navigates
+away from the page to generate.
 
 The extension does not persist request or response content to storage. Generated results live in
 the page's memory until you close or reload the page. The project never receives them.
 
 ## 5. Clipboard
 
-The extension writes to the clipboard only when you explicitly click a copy action (including
-**Copy prompt and open**, which copies the assembled prompt so you can paste it) or when **Insert**
-cannot find an editable field and falls back to copying. It does not read clipboard contents in the
-background and does not request the `clipboardRead` or `clipboardWrite` permission.
+The extension writes to the clipboard only when you explicitly click a copy action, or when
+**Insert** cannot find an editable field and falls back to copying. In-place rewriting does not use
+the clipboard: it dispatches DOM input events and a synthetic paste event inside the focused field.
+The extension does not read clipboard contents in the background and does not request the
+`clipboardRead` or `clipboardWrite` permission.
 
 ## 6. Permissions and why they exist
 
@@ -107,14 +117,23 @@ background and does not request the `clipboardRead` or `clipboardWrite` permissi
 - **`activeTab`** — lets the toolbar action and the `Alt+Shift+T` shortcut act on the tab you are
   currently viewing, only after your explicit action, without requesting the broad `tabs`
   permission.
+- **`offscreen`** — lets the extension run the local ONNX model in a hidden extension document,
+  because a Manifest V3 service worker has no DOM, WebGPU, or WASM execution context.
 - **`https://*/*` host permission** — lets the background worker reach an arbitrary HTTPS
   OpenAI-compatible endpoint or HTTPS Ollama host that **you** saved. It does not run content
   scripts on those sites and does not read their pages.
+- **`https://huggingface.co/*`, `https://cdn-lfs.huggingface.co/*`, and
+  `https://cdn-lfs-us-1.huggingface.co/*` host permissions** — required for the one-time download
+  of the local model's files. They are subsets of the existing HTTPS grant but are listed
+  explicitly so store reviewers can see the model-CDN intent.
 - **`http://localhost/*` and `http://127.0.0.1/*` host permissions** — let the extension reach a
   local Ollama server on the default loopback addresses.
 - **Content-script matches** for `*://*.reddit.com/*`, `*://*.x.com/*`, `*://*.twitter.com/*`, and
-  `*://*.producthunt.com/*` — the only sites where the in-page vibe-check button and drawer appear.
-  Without these matches, the extension could not show its UI on those communities.
+  `*://*.producthunt.com/*` — the only sites where the in-place engine, vibe-check button, and
+  drawer appear. Without these matches, the extension could not show its UI on those communities.
+- **CSP `wasm-unsafe-eval` for extension pages** — onnxruntime-web instantiates WebAssembly inside
+  the extension's own offscreen page. The directive is scoped to `script-src` for extension pages;
+  it does not allow remote code, `eval` of page content, or injection into web pages.
 - **Web accessible resources** — the current build exposes none. The stylesheet is bundled and
   injected directly into the extension's Shadow DOM, so no CSS file is made readable by web pages.
   If a future build emits a separate content-script CSS file, it would need a
@@ -125,7 +144,7 @@ background and does not request the `clipboardRead` or `clipboardWrite` permissi
 
 The project does not share data with third parties because it does not receive data. When you
 choose to use a third-party AI provider, that provider is the recipient of the text you submit and
-handles it under its own policy. Review the policy of any endpoint you configure or web AI you open.
+handles it under its own policy. Review the policy of any endpoint you configure and of Hugging Face when you download the local model.
 The project has no access to those requests and cannot delete data held by those providers.
 
 The project's public repository and issue tracker are hosted by GitHub. Visiting GitHub or opening
@@ -155,8 +174,8 @@ update means you accept the revised policy.
 
 ```yaml
 extension: TransCreate Copilot
-policy_version: "1.0"
-effective_date: "2026-12-09"
+policy_version: "1.1"
+effective_date: "2026-12-10"
 developer_collection: none
 developer_server: none
 accounts: none
@@ -167,11 +186,11 @@ sale_or_sharing_of_data: none
 local_storage:
   location: chrome.storage.local
   contents:
-    - engine mode
     - custom API base URL, model, optional API key
     - Ollama base URL and model
-    - native language and persona bio
-    - target web AI
+    - local ONNX model id
+    - interface/native/output languages, persona bio
+    - in-place shortcut and text triggers
   purpose: run the user's chosen configuration
   retention: until cleared by the user or extension uninstall
 transmission:
@@ -180,19 +199,23 @@ transmission:
     - user-selected or user-typed text
     - request settings needed for the action
   recipients:
-    - chrome_builtin_ai_on_device
-    - user_configured_local_ollama
     - user_configured_openai_compatible_endpoint
-    - user_selected_web_ai_after_user_opens_and_pastes
+    - user_configured_local_ollama
+    - chrome_builtin_ai_on_device
+    - local_onnx_model_after_one_time_huggingface_download
   extension_retention: none
 clipboard:
   access: explicit copy action or insert fallback only
 permissions:
-  api: [storage, activeTab]
+  api: [storage, activeTab, offscreen]
   host:
     - "https://*/*"
     - "http://localhost/*"
     - "http://127.0.0.1/*"
+    - "https://huggingface.co/*"
+    - "https://cdn-lfs.huggingface.co/*"
+    - "https://cdn-lfs-us-1.huggingface.co/*"
+  extension_csp: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   content_scripts:
     - "*://*.reddit.com/*"
     - "*://*.x.com/*"

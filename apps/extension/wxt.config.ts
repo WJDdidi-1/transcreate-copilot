@@ -1,24 +1,23 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
 
-// Zero-key by default, with three engine families:
-//   1. Chrome built-in AI (on-device, no network, no key)
-//   2. Local Ollama (`http://localhost:11434/v1`, no key)
-//   3. A custom OpenAI-compatible endpoint (BYOK)
-//   4. A copy/open super-prompt bridge back to a web AI (no key, no network)
+// Silent, in-page generation only:
+//   1. A custom OpenAI-compatible endpoint (BYOK, background fetch)
+//   2. Local Ollama at http://localhost:11434 (background fetch)
+//   3. Chrome built-in AI (`LanguageModel`, on-device)
+//   4. An offline ONNX model in an offscreen document
 //
-// Host permissions are deliberately limited to the origins that can actually
-// serve an engine: arbitrary HTTPS origins for user-supplied custom endpoints
-// (OpenAI, OpenRouter, Groq, a self-hosted gateway, an HTTPS Ollama host) and
-// plain localhost for the default Ollama daemon. Requests only ever go to the
-// base URL saved in chrome.storage.local; content scripts remain limited to
-// the four site patterns below.
+// Nothing in the extension opens ChatGPT / Gemini / Claude / DeepSeek or any
+// other tab for generation. Host permissions cover the user-supplied BYOK
+// endpoint, loopback Ollama, and the one-time Hugging Face model download.
+// The CSP adds `wasm-unsafe-eval` because onnxruntime-web instantiates
+// WebAssembly inside the extension's own offscreen page.
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifest: {
     name: "TransCreate Copilot",
     description:
-      "Transcreate your draft into natural Reddit, X, and Product Hunt writing, and decode the vibe of foreign posts. Works with no API key.",
+      "Rewrite drafts in place as natural Reddit, X, and Product Hunt writing, and decode the vibe of foreign posts. Works with no API key.",
     icons: {
       16: "icon/16.png",
       32: "icon/32.png",
@@ -33,8 +32,18 @@ export default defineConfig({
         128: "icon/128.png",
       },
     },
-    permissions: ["storage", "activeTab"],
-    host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+    permissions: ["storage", "activeTab", "offscreen"],
+    host_permissions: [
+      "https://*/*",
+      "http://localhost/*",
+      "http://127.0.0.1/*",
+      "https://huggingface.co/*",
+      "https://cdn-lfs.huggingface.co/*",
+      "https://cdn-lfs-us-1.huggingface.co/*",
+    ],
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    },
     commands: {
       "toggle-transcreate-drawer": {
         suggested_key: {
@@ -47,5 +56,15 @@ export default defineConfig({
   },
   vite: () => ({
     plugins: [tailwindcss()],
+    optimizeDeps: {
+      // The ONNX runtime is only imported by the offscreen page; pre-bundling
+      // it in the dev server breaks its worker/WASM asset URLs.
+      exclude: ["@huggingface/transformers", "onnxruntime-web"],
+    },
+    build: {
+      // The transformers bundle is large; it is lazy-loaded in the offscreen
+      // page and never part of the content script.
+      chunkSizeWarningLimit: 4_000,
+    },
   }),
 });

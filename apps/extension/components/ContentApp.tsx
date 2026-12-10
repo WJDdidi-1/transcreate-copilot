@@ -9,15 +9,18 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browser } from "wxt/browser";
 import { copyText } from "../lib/clipboard";
-import type { BridgePayload, DirectEngineId } from "../lib/engine-contract";
+import type { DirectEngineId } from "../lib/engine-contract";
 import { useI18n, type TFunction } from "../lib/i18n";
-import { insertIntoFocusedEditable, trackFocus } from "../lib/insert";
+import type { InlineRewriteController } from "../lib/inline-controller";
+import { insertIntoFocusedEditable } from "../lib/insert";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
 import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, type PublicSettings } from "../lib/settings";
-import { SuperPromptCard } from "./SuperPromptCard";
+import { resolveTargetLanguage } from "../lib/target-language";
+import { InlineOverlay } from "./InlineOverlay";
 
 interface ContentAppProps {
   platform: PlatformRule;
+  controller: InlineRewriteController;
   shadowHost: HTMLElement;
 }
 
@@ -33,38 +36,38 @@ interface VibeState {
   text: string;
   loading: boolean;
   data?: VibeCheckResponse;
-  bridge?: BridgePayload;
-  reason?: string;
-  engine?: DirectEngineId | "bridge";
+  engine?: DirectEngineId;
   error?: BackgroundError;
 }
 
 type Notice = { kind: "success" | "error"; message: string } | null;
 
 const INITIAL_SETTINGS: PublicSettings = {
-  mode: DEFAULT_SETTINGS.mode,
   uiLanguage: "en",
   nativeLang: "en",
   nativeLangName: "English",
+  shortcut: DEFAULT_SETTINGS.shortcut,
+  triggers: DEFAULT_SETTINGS.triggers,
+  targetLang: DEFAULT_SETTINGS.targetLang,
   ollamaBaseUrl: DEFAULT_SETTINGS.ollamaBaseUrl,
   ollamaModel: DEFAULT_SETTINGS.ollamaModel,
-  webAiTarget: DEFAULT_SETTINGS.webAiTarget,
-  customWebAiName: DEFAULT_SETTINGS.customWebAiName,
-  customWebAiUrl: DEFAULT_SETTINGS.customWebAiUrl,
   personaBio: DEFAULT_SETTINGS.personaBio,
   defaultTone: DEFAULT_SETTINGS.defaultTone,
   autoInsert: DEFAULT_SETTINGS.autoInsert,
   hasApiKey: false,
 };
 
-const ENGINE_KEY: Record<DirectEngineId | "bridge", "browserAi" | "ollama" | "custom" | "bridge"> = {
+const ENGINE_KEY: Record<
+  DirectEngineId,
+  "browserAi" | "ollama" | "custom" | "localModel"
+> = {
   "browser-ai": "browserAi",
   ollama: "ollama",
   custom: "custom",
-  bridge: "bridge",
+  "local-model": "localModel",
 };
 
-function engineLabel(t: TFunction, engine: DirectEngineId | "bridge"): string {
+function engineLabel(t: TFunction, engine: DirectEngineId): string {
   return t(`engine.label.${ENGINE_KEY[engine]}`);
 }
 
@@ -195,7 +198,7 @@ function TemperatureMeter({
   );
 }
 
-export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
+export default function ContentApp({ platform, controller, shadowHost }: ContentAppProps) {
   const { t } = useI18n();
 
   const [settings, setSettings] = useState<PublicSettings>(INITIAL_SETTINGS);
@@ -207,8 +210,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   const [tone, setTone] = useState<TranscreateTone>("casual");
   const [context, setContext] = useState("");
   const [result, setResult] = useState<TranscreateResponse | null>(null);
-  const [bridge, setBridge] = useState<BridgePayload | null>(null);
-  const [bridgeReason, setBridgeReason] = useState<string | null>(null);
   const [engine, setEngine] = useState<DirectEngineId | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<BackgroundError | null>(null);
@@ -269,7 +270,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     }
   }, [drawerOpen, refreshSettings]);
 
-  useEffect(() => trackFocus(), []);
 
   useEffect(() => {
     return () => {
@@ -519,19 +519,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     );
   }
 
-  function openBridgeWebAi(payload: BridgePayload) {
-    // Open synchronously from the click so the popup is not blocked, then copy
-    // the full prompt: providers without a prompt query need it pasted.
-    window.open(payload.url, "_blank", "noopener,noreferrer");
-    void handleCopy(payload.prompt, "bridge-prompt");
-    flashNotice(
-      "success",
-      payload.includedInQuery
-        ? t("drawer.notice.bridgePrefilled", { target: payload.targetLabel })
-        : t("drawer.notice.bridgeOpened", { target: payload.targetLabel }),
-    );
-  }
-
   async function runVibeCheck(text: string) {
     const trimmed = text.trim();
     if (!trimmed) {
@@ -566,9 +553,11 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     setVibeState({
       text: trimmed,
       loading: false,
-      bridge: response.data.bridge,
-      reason: response.data.reason,
-      engine: "bridge",
+      error: {
+        kind: "unknown",
+        message: response.data.reason,
+        details: response.data.notes.join("\n") || undefined,
+      },
     });
   }
 
@@ -596,11 +585,17 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
   }
 
   function currentInput(sourceText: string): TranscreateInput {
+    const target = resolveTargetLanguage({
+      override: settings.targetLang,
+      pageLang: document.documentElement.lang,
+      platformId: platform.id,
+    });
     return {
       sourceText,
       sourceLang: settings.nativeLangName || "English",
       targetPlatform: platform.id,
       tone,
+      targetLang: target.name,
       personaBio: settings.personaBio || undefined,
       contextSnippet: context || undefined,
     };
@@ -615,8 +610,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
     setGenerating(true);
     setError(null);
     setResult(null);
-    setBridge(null);
-    setBridgeReason(null);
     setEngine(null);
     setCopiedKey(null);
 
@@ -631,50 +624,26 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
       return;
     }
 
-    if (response.data.kind === "result") {
-      setResult(response.data.data);
-      setEngine(response.data.engine);
-      if (settings.autoInsert) {
-        const first = response.data.data.variants[0];
-        if (first && insertIntoFocusedEditable(first.text)) {
-          flashNotice("success", t("drawer.notice.inserted"));
-        }
+    if (response.data.kind === "error") {
+      setError({
+        kind: "unknown",
+        message: response.data.reason,
+        details: response.data.notes.join("\n") || undefined,
+      });
+      return;
+    }
+
+    setResult(response.data.data);
+    setEngine(response.data.engine);
+    if (settings.autoInsert) {
+      const first = response.data.data.variants[0];
+      if (first && insertIntoFocusedEditable(first.text)) {
+        flashNotice("success", t("drawer.notice.inserted"));
       }
-      window.setTimeout(() => {
-        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }, 60);
-      return;
     }
-
-    setBridge(response.data.bridge);
-    setBridgeReason(response.data.reason);
-  }
-
-  async function generateSuperPrompt() {
-    const sourceText = draft.trim();
-    if (!sourceText || generating) {
-      return;
-    }
-
-    setGenerating(true);
-    setError(null);
-    setResult(null);
-    setBridge(null);
-    setBridgeReason(null);
-    setEngine(null);
-
-    const response = await sendBackground({
-      type: "bridge:transcreate",
-      input: currentInput(sourceText),
-    });
-    setGenerating(false);
-
-    if (response.ok) {
-      setBridge(response.data);
-      setBridgeReason(t("drawer.bridgeReason"));
-    } else {
-      setError(response.error);
-    }
+    window.setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 60);
   }
 
   const vibePanelStyle = marker
@@ -787,23 +756,6 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                   </button>
                 </div>
               </div>
-            ) : vibeState.bridge ? (
-              <SuperPromptCard
-                size="panel"
-                prompt={vibeState.bridge.prompt}
-                targetId={vibeState.bridge.targetId}
-                targetLabel={vibeState.bridge.targetLabel}
-                includedInQuery={vibeState.bridge.includedInQuery}
-                reason={vibeState.reason ?? t("drawer.bridgeFallbackReason")}
-                copied={copiedKey === "bridge-prompt"}
-                onCopy={() => {
-                  void handleCopy(vibeState.bridge!.prompt, "bridge-prompt");
-                }}
-                onCopyAndOpen={() => openBridgeWebAi(vibeState.bridge!)}
-                onOpenSettings={() => {
-                  void openSettings();
-                }}
-              />
             ) : vibeState.data && temperature ? (
               <>
                 <section className="rounded-xl border border-white/[0.08] bg-white/[0.035] px-3 py-2.5">
@@ -990,7 +942,9 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
                 {mode.badge}
               </span>
-              <span className="truncate text-[8.5px] text-slate-600">{mode.note}</span>
+              <span className="truncate text-[8.5px] text-slate-600">
+                {t(`engine.label.${ENGINE_KEY["browser-ai"]}`)} · {settings.targetLang === "auto" ? t("settings.targetLanguageAuto") : settings.targetLang}
+              </span>
             </div>
           </header>
 
@@ -1116,36 +1070,8 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
                       ? t("drawer.generating", { platform: platform.name })
                       : t("drawer.generate")}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void generateSuperPrompt();
-                    }}
-                    disabled={generating || !draft.trim()}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2 text-[10.5px] font-medium text-slate-300 transition hover:bg-white/[0.07] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {t("drawer.buildSuperPrompt")}
-                  </button>
                   <p className="text-center text-[9px] text-slate-600">{t("drawer.shortcutHint")}</p>
                 </form>
-
-                {bridge ? (
-                  <SuperPromptCard
-                    prompt={bridge.prompt}
-                    targetId={bridge.targetId}
-                    targetLabel={bridge.targetLabel}
-                    includedInQuery={bridge.includedInQuery}
-                    reason={bridgeReason}
-                    copied={copiedKey === "bridge-prompt"}
-                    onCopy={() => {
-                      void handleCopy(bridge.prompt, "bridge-prompt");
-                    }}
-                    onCopyAndOpen={() => openBridgeWebAi(bridge)}
-                    onOpenSettings={() => {
-                      void openSettings();
-                    }}
-                  />
-                ) : null}
 
                 {error ? (
                   <div
@@ -1350,6 +1276,13 @@ export default function ContentApp({ platform, shadowHost }: ContentAppProps) {
           </footer>
         </div>
       )}
+
+      <InlineOverlay
+        controller={controller}
+        onOpenSettings={() => {
+          void openSettings();
+        }}
+      />
     </>
   );
 }

@@ -10,7 +10,7 @@ TransCreate Copilot is my attempt to separate the two. It is a TypeScript monore
 Platform rules are data, not prompt vibes: community culture, banned phrases, structure, and red flags for Reddit, X, and Product Hunt. The prompt pipeline renders those rules and validates the model's JSON response. The package is browser-safe, so the extension can bundle it.
 
 **2. A zero-key extension**
-Chrome MV3 + WXT + React. It uses Chrome's built-in AI when available, a local Ollama model if you run one, or builds a complete super prompt for ChatGPT/Gemini/Claude/DeepSeek. No account, no server.
+Chrome MV3 + WXT + React. It rewrites in place using Chrome's built-in AI, a local Ollama model if you run one, or an offline ONNX model downloaded once. No account, no server, no tab jumps.
 
 **3. A small agent layer**
 A quota router for the maintainer's own paid model subscriptions, plus a growth agent that drafts launch copy and classifies feedback with local rules first.

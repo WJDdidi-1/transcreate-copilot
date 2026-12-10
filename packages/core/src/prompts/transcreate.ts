@@ -11,6 +11,11 @@ export const transcreateInputSchema = z.object({
   sourceLang: z.string().trim().min(1, "sourceLang must not be empty"),
   targetPlatform: platformIdSchema,
   tone: transcreateToneSchema,
+  /**
+   * Language the variants must be written in (English name, e.g. "Japanese").
+   * Omitted for the original behavior: the target community's native language.
+   */
+  targetLang: z.string().trim().max(80).optional(),
   personaBio: z.string().trim().max(2_000).optional(),
   contextSnippet: z.string().trim().max(8_000).optional(),
 });
@@ -113,6 +118,10 @@ export function buildTranscreatePrompts(input: TranscreateInput): {
     "",
     "TONE FOR THIS RUN:",
     `${parsed.tone}: ${TONE_GUIDANCE[parsed.tone]}`,
+    "OUTPUT LANGUAGE:",
+    parsed.targetLang
+      ? `Write every variant in ${parsed.targetLang}. The community rules still apply, but the prose must read as native ${parsed.targetLang}.`
+      : "Write every variant in the target community's native language (English for Reddit, X, and Product Hunt).",
     "The three variants must pursue genuinely different angles (for example: personal story, contrarian observation, practical teardown). Do not produce three paraphrases of the same angle.",
     "",
     ...personalization,

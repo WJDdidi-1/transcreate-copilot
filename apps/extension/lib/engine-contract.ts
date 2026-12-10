@@ -1,18 +1,8 @@
 import type { BrowserAiAvailability } from "@transcreate/core";
-import type { WebAiSelectionId } from "./settings";
+import type { SilentEngineId } from "./engine-router";
 
-export type DirectEngineId = "browser-ai" | "ollama" | "custom";
-export type EngineId = DirectEngineId | "bridge";
-
-/** Everything the content script needs to copy or open a zero-key super prompt. */
-export interface BridgePayload {
-  prompt: string;
-  url: string;
-  targetId: WebAiSelectionId;
-  targetLabel: string;
-  /** False when the provider has no query support or the URL would be too long. */
-  includedInQuery: boolean;
-}
+export type DirectEngineId = SilentEngineId;
+export type EngineId = SilentEngineId;
 
 export interface EngineResult<T> {
   kind: "result";
@@ -22,17 +12,41 @@ export interface EngineResult<T> {
   notes: string[];
 }
 
-export interface EngineBridge {
-  kind: "bridge";
-  engine: "bridge";
-  bridge: BridgePayload;
-  /** Human-readable last fallback reason, localized to the UI language. */
+/**
+ * The silent pipeline never falls back to a browser tab. When every engine
+ * fails, the caller gets readable notes and shows an actionable error.
+ */
+export interface EngineFailure {
+  kind: "error";
   reason: string;
   notes: string[];
 }
 
-/** Never an error: the router always produces a result or a usable prompt. */
-export type GenerateOutcome<T> = EngineResult<T> | EngineBridge;
+export type GenerateOutcome<T> = EngineResult<T> | EngineFailure;
+
+export type LocalModelProgressStatus = "idle" | "loading" | "downloading" | "ready" | "error";
+
+/** Progress streamed from the offscreen document to the in-page bar. */
+export interface LocalModelProgress {
+  status: LocalModelProgressStatus;
+  /** Machine-readable stage: `load`, `download`, `generate`, `ready`. */
+  stage: string;
+  /** 0–100, from the transformers.js progress callback. */
+  percent?: number;
+  loaded?: number;
+  total?: number;
+  file?: string;
+  message?: string;
+}
+
+export interface LocalModelStatus {
+  supported: boolean;
+  downloaded: boolean;
+  modelId: string;
+  device?: "webgpu" | "wasm";
+  message?: string;
+  progress?: LocalModelProgress;
+}
 
 export interface EngineStatus {
   browserAi: BrowserAiAvailability;
@@ -40,6 +54,9 @@ export interface EngineStatus {
   ollamaReachable: boolean;
   ollamaModels: string[];
   ollamaHint?: string;
+  customConfigured: boolean;
+  customModel: string;
+  localModel: LocalModelStatus;
 }
 
 export type BrowserAiDownloadStatus = "idle" | "downloading" | "done" | "error";

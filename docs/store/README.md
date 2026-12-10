@@ -92,7 +92,7 @@ Keep the icon free of text so it stays legible in the 16 px toolbar.
 
 Keep every piece of copy tied to shipped behavior:
 
-- Zero-key default: Chrome built-in AI when available, then a locally assembled prompt bridge.
+- Zero-key default: silent in-place rewriting through Chrome built-in AI or the cached offline model; local Ollama and an optional custom API are also available.
 - Local Ollama: optional, uses the user's own `localhost` server.
 - Custom API key: optional BYOK, stored locally, sent only to the user's endpoint.
 - Supported in-page sites: Reddit, X (including twitter.com), and Product Hunt only.

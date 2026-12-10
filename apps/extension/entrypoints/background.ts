@@ -1,14 +1,17 @@
 import { listOllamaModels, testConnection } from "@transcreate/core";
 import { browser } from "wxt/browser";
 import {
-  buildTranscreateBridge,
-  buildVibeBridge,
+  downloadLocalModel,
+  generateRewrite,
   generateTranscreate,
   generateVibeCheck,
   getBrowserAiDownloadState,
   getEngineStatus,
+  getLocalModelStatus,
+  setLastLocalProgress,
   startBrowserAiDownload,
 } from "../lib/engines";
+import type { LocalModelProgress } from "../lib/engine-contract";
 import {
   type BackgroundMessage,
   type BackgroundRequest,
@@ -48,7 +51,43 @@ function systemTag(): string {
   return typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
 }
 
-async function handleRequest(request: BackgroundRequest): Promise<BackgroundResponse<unknown>> {
+/** Tab that is currently waiting for an in-place rewrite, for progress events. */
+let activeInlineTabId: number | null = null;
+
+interface SenderLike {
+  tab?: { id?: number };
+}
+
+function isLocalProgressMessage(message: unknown): message is {
+  type: "local-model:progress";
+  progress: LocalModelProgress;
+} {
+  if (typeof message !== "object" || message === null) {
+    return false;
+  }
+  const candidate = message as { type?: unknown; progress?: unknown };
+  return candidate.type === "local-model:progress" && typeof candidate.progress === "object";
+}
+
+async function forwardProgress(progress: LocalModelProgress): Promise<void> {
+  setLastLocalProgress(progress);
+  if (activeInlineTabId === null) {
+    return;
+  }
+  try {
+    await browser.tabs.sendMessage(activeInlineTabId, {
+      type: "inline:progress",
+      progress,
+    });
+  } catch {
+    // The tab may have navigated away; the request itself still resolves.
+  }
+}
+
+async function handleRequest(
+  request: BackgroundRequest,
+  sender?: SenderLike,
+): Promise<BackgroundResponse<unknown>> {
   switch (request.type) {
     case "settings:get":
       return { ok: true, data: await loadSettings() };
@@ -78,14 +117,22 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
       return { ok: true, data: await generateVibeCheck(settings, request.input) };
     }
 
-    case "bridge:transcreate": {
+    case "llm:rewrite": {
       const settings = await loadSettings();
-      return { ok: true, data: buildTranscreateBridge(settings, request.input) };
+      return { ok: true, data: await generateRewrite(settings, request.input) };
     }
 
-    case "bridge:vibe": {
-      const settings = await loadSettings();
-      return { ok: true, data: buildVibeBridge(settings, request.input) };
+    case "rewrite:inline": {
+      const tabId = sender?.tab?.id;
+      if (typeof tabId === "number") {
+        activeInlineTabId = tabId;
+      }
+      try {
+        const settings = await loadSettings();
+        return { ok: true, data: await generateRewrite(settings, request.input) };
+      } finally {
+        activeInlineTabId = null;
+      }
     }
 
     case "ollama:models": {
@@ -109,6 +156,16 @@ async function handleRequest(request: BackgroundRequest): Promise<BackgroundResp
 
     case "browserai:download-status":
       return { ok: true, data: getBrowserAiDownloadState() };
+
+    case "localmodel:status": {
+      const settings = await loadSettings();
+      return { ok: true, data: await getLocalModelStatus(settings) };
+    }
+
+    case "localmodel:download": {
+      const settings = await loadSettings();
+      return { ok: true, data: await downloadLocalModel(settings) };
+    }
 
     case "ui:open-settings":
       await browser.runtime.openOptionsPage();
@@ -134,14 +191,26 @@ export default defineBackground(() => {
     })();
   });
 
-  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (typeof message !== "object" || message === null || !("type" in message)) {
+      return false;
+    }
+
+    // Progress events produced by the offscreen document are broadcast to the
+    // tab that is waiting for the rewrite; they are not requests.
+    if (isLocalProgressMessage(message)) {
+      void forwardProgress(message.progress);
+      return false;
+    }
+
+    // Offscreen-targeted messages belong to the offscreen listener.
+    if ((message as { target?: unknown }).target === "offscreen") {
       return false;
     }
 
     const request = message as BackgroundRequest;
 
-    handleRequest(request)
+    handleRequest(request, sender)
       .then(sendResponse)
       .catch((error: unknown) => {
         sendResponse({

@@ -1,20 +1,27 @@
 import {
-  buildCustomWebAiUrl,
-  buildTranscreateSuperPrompt,
-  buildVibeCheckSuperPrompt,
-  buildWebAiUrl,
+  buildRewritePrompts,
+  buildTranscreatePrompts,
+  buildVibeCheckPrompts,
+  callRewrite,
   callTranscreate,
   callVibeCheck,
   checkBrowserAiAvailability,
-  customWebAiLabel,
   DEFAULT_OLLAMA_BASE_URL,
   getBrowserAiModel,
   listOllamaModels,
+  parseModelJson,
+  rewriteResponseSchema,
+  rewriteWithBrowserAi,
   resolveUiLanguage,
+  transcreateResponseSchema,
   transcreateWithBrowserAi,
   translate,
+  vibeCheckResponseSchema,
   vibeCheckWithBrowserAi,
   type BrowserAiSession,
+  type RewriteInput,
+  type RewriteResponse,
+  type RewriteVariant,
   type TranscreateInput,
   type TranscreateResponse,
   type UiLanguageCode,
@@ -23,15 +30,23 @@ import {
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
 import type {
-  BridgePayload,
   BrowserAiDownloadState,
   EngineStatus,
   GenerateOutcome,
+  LocalModelProgress,
+  LocalModelStatus,
 } from "./engine-contract";
+import {
+  routeSilently,
+  type EngineAttempt,
+  type SilentEngineId,
+} from "./engine-router";
+import { isOffscreenSupported, sendToOffscreen } from "./offscreen";
 import { toLlmConfig, toOllamaLlmConfig, type ExtensionSettings } from "./settings";
 
-const OLLAMA_TIMEOUT_MS = 90_000;
-const CUSTOM_TIMEOUT_MS = 45_000;
+const OLLAMA_TIMEOUT_MS = 60_000;
+const OLLAMA_DISCOVERY_TIMEOUT_MS = 1_200;
+const CUSTOM_TIMEOUT_MS = 30_000;
 
 function uiLocale(settings: ExtensionSettings): UiLanguageCode {
   let systemTag = "en";
@@ -42,9 +57,10 @@ function uiLocale(settings: ExtensionSettings): UiLanguageCode {
   }
   let preferred: string[] = [];
   try {
-    preferred = typeof navigator !== "undefined" && Array.isArray(navigator.languages)
-      ? navigator.languages
-      : [];
+    preferred =
+      typeof navigator !== "undefined" && Array.isArray(navigator.languages)
+        ? navigator.languages
+        : [];
   } catch {
     preferred = [];
   }
@@ -54,217 +70,444 @@ function uiLocale(settings: ExtensionSettings): UiLanguageCode {
   return resolveUiLanguage(settings.uiLanguage, systemTag || "en", preferred);
 }
 
-/** Build the bridge payload, including the user's custom web-AI URL template. */
-function bridgePayload(settings: ExtensionSettings, prompt: string): BridgePayload {
-  if (settings.webAiTarget === "custom") {
-    const built = buildCustomWebAiUrl(prompt, settings.customWebAiUrl);
-    if (built.ok) {
-      return {
-        prompt,
-        url: built.url,
-        targetId: "custom",
-        targetLabel: settings.customWebAiName || customWebAiLabel("", settings.customWebAiUrl),
-        includedInQuery: built.includedInQuery,
-      };
-    }
-    // An invalid custom URL must never dead-end the bridge: fall back to the
-    // default provider, while still handing the full prompt to the clipboard.
-    const fallback = buildWebAiUrl(prompt);
-    return {
-      prompt,
-      url: fallback.url,
-      targetId: fallback.target.id,
-      targetLabel: fallback.target.label,
-      includedInQuery: fallback.includedInQuery,
-    };
-  }
-
-  const { target, url, includedInQuery } = buildWebAiUrl(prompt, settings.webAiTarget);
-  return {
-    prompt,
-    url,
-    targetId: target.id,
-    targetLabel: target.label,
-    includedInQuery,
-  };
-}
-
-export function buildTranscreateBridge(
-  settings: ExtensionSettings,
-  input: TranscreateInput,
-): BridgePayload {
-  return bridgePayload(settings, buildTranscreateSuperPrompt(input).prompt);
-}
-
-export function buildVibeBridge(
-  settings: ExtensionSettings,
-  input: VibeCheckInput,
-): BridgePayload {
-  return bridgePayload(settings, buildVibeCheckSuperPrompt(input).prompt);
-}
-
 function errorText(error: { message: string }): string {
   return error.message;
 }
 
-async function resolveOllamaModel(settings: ExtensionSettings, notes: string[]): Promise<string> {
-  const configured = settings.ollamaModel.trim();
-  if (configured) {
-    return configured;
-  }
+/* -------------------------------------------------------------------------- */
+/* Local ONNX model (offscreen document)                                      */
+/* -------------------------------------------------------------------------- */
 
+interface LocalGeneration {
+  text: string;
+  device?: "webgpu" | "wasm";
+}
+
+interface LocalPrompt {
+  system: string;
+  user: string;
+  maxNewTokens?: number;
+}
+
+let lastLocalProgress: LocalModelProgress = { status: "idle", stage: "idle" };
+
+export function getLastLocalProgress(): LocalModelProgress {
+  return { ...lastLocalProgress };
+}
+
+export function setLastLocalProgress(progress: LocalModelProgress): void {
+  lastLocalProgress = { ...progress };
+}
+
+/** Generate raw text with the offscreen ONNX pipeline. */
+async function localGenerate(
+  settings: ExtensionSettings,
+  prompt: LocalPrompt,
+): Promise<{ ok: true; data: LocalGeneration } | { ok: false; reason: string }> {
+  const response = await sendToOffscreen<LocalGeneration>({
+    type: "local-model:generate",
+    modelId: settings.localModelId,
+    system: prompt.system,
+    user: prompt.user,
+    maxNewTokens: prompt.maxNewTokens,
+  });
+  if (!response.ok) {
+    return { ok: false, reason: `Local model unavailable: ${response.error.message}` };
+  }
+  if (!response.data.text.trim()) {
+    return { ok: false, reason: "The local model returned an empty answer." };
+  }
+  return { ok: true, data: response.data };
+}
+
+/** A plain-text local answer becomes one variant when strict JSON fails. */
+function looseRewriteResponse(raw: string): RewriteResponse {
+  const text = raw.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+  const variant: RewriteVariant = { label: "Localized", text };
+  return { variants: [variant] };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared engine plumbing                                                     */
+/* -------------------------------------------------------------------------- */
+
+interface RouterConfig {
+  locale: UiLanguageCode;
+  customAvailable: boolean;
+  browserApi: ReturnType<typeof getBrowserAiModel>;
+  localAvailable: boolean;
+}
+
+function baseRouterConfig(settings: ExtensionSettings, locale: UiLanguageCode): RouterConfig {
+  const config = toLlmConfig(settings);
+  return {
+    locale,
+    customAvailable: config.apiKey.trim().length > 0,
+    browserApi: getBrowserAiModel(globalThis),
+    localAvailable: isOffscreenSupported(),
+  };
+}
+
+async function discoverOllamaModel(
+  settings: ExtensionSettings,
+  notes: string[],
+): Promise<string | null> {
   const listed = await listOllamaModels({
     baseUrl: settings.ollamaBaseUrl || DEFAULT_OLLAMA_BASE_URL,
-    timeoutMs: 3_000,
+    timeoutMs: OLLAMA_DISCOVERY_TIMEOUT_MS,
   });
   if (!listed.ok) {
     notes.push(errorText(listed.error));
-    return "";
+    return null;
   }
-
   const first = listed.data.models[0];
   if (!first) {
     notes.push("Ollama is running but no local models are installed. Run `ollama pull` first.");
-    return "";
+    return null;
   }
   return first.name;
 }
 
-function fallbackReason(settings: ExtensionSettings): string {
-  return translate(uiLocale(settings), "drawer.engineFallbackReason");
-}
+/* -------------------------------------------------------------------------- */
+/* In-place rewrite router (1 → 2 → 3 → 4)                                    */
+/* -------------------------------------------------------------------------- */
 
 /**
- * Engine router for transcreation.
+ * Silent rewrite router.
  *
- * Order: Chrome built-in AI → Ollama (when selected or already configured) →
- * custom API (when a key is saved) → zero-key super-prompt bridge. Every
- * failure is a note, never a dead end.
+ * Priority is exactly custom key → Ollama → Chrome built-in AI → offscreen
+ * local model. Nothing opens a tab or a popup; a failure at one level becomes
+ * a readable note and falls through to the next.
  */
+export async function generateRewrite(
+  settings: ExtensionSettings,
+  input: RewriteInput,
+): Promise<GenerateOutcome<RewriteResponse>> {
+  const locale = uiLocale(settings);
+  const config = baseRouterConfig(settings, locale);
+  const notes: string[] = [];
+  const customConfig = toLlmConfig(settings);
+
+  const attempts: EngineAttempt<RewriteResponse>[] = [
+    {
+      engine: "custom",
+      available: config.customAvailable,
+      unavailableReason: translate(locale, "popup.profileMissing"),
+      run: async () => {
+        const result = await callRewrite(
+          { ...customConfig, timeoutMs: CUSTOM_TIMEOUT_MS },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Custom API failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "ollama",
+      available: true,
+      run: async () => {
+        const model = settings.ollamaModel.trim() || (await discoverOllamaModel(settings, notes));
+        if (!model) {
+          return { ok: false, reason: "Ollama was not detected on this computer." };
+        }
+        const result = await callRewrite(
+          {
+            ...toOllamaLlmConfig(settings, model),
+            timeoutMs: OLLAMA_TIMEOUT_MS,
+          },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Ollama (${model}) failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "browser-ai",
+      available: config.browserApi !== undefined,
+      unavailableReason: "Chrome built-in AI (LanguageModel) is not available.",
+      run: async () => {
+        const result = await rewriteWithBrowserAi(config.browserApi, input);
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: result.reason };
+      },
+    },
+    {
+      engine: "local-model",
+      available: config.localAvailable,
+      unavailableReason: "The offscreen document is not available in this browser.",
+      run: async () => {
+        const generated = await localGenerate(settings, {
+          ...buildRewritePrompts(input),
+          maxNewTokens: 900,
+        });
+        if (!generated.ok) {
+          return generated;
+        }
+        const parsed = parseModelJson(generated.data.text, rewriteResponseSchema);
+        if (parsed.ok) {
+          return { ok: true, data: parsed.data };
+        }
+        return { ok: true, data: looseRewriteResponse(generated.data.text) };
+      },
+    },
+  ];
+
+  const outcome = await routeSilently(attempts);
+  if (!outcome.ok) {
+    return {
+      kind: "error",
+      reason: translate(locale, "inline.offlineUnavailable"),
+      notes: [...notes, ...outcome.notes],
+    };
+  }
+  return {
+    kind: "result",
+    engine: outcome.engine,
+    data: outcome.data,
+    notes: [...notes, ...outcome.notes],
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Drawer transcreation and Vibe Check still use the same silent pipeline    */
+/* -------------------------------------------------------------------------- */
+
 export async function generateTranscreate(
   settings: ExtensionSettings,
   input: TranscreateInput,
 ): Promise<GenerateOutcome<TranscreateResponse>> {
-  const notes: string[] = [];
   const locale = uiLocale(settings);
+  const config = baseRouterConfig(settings, locale);
+  const notes: string[] = [];
+  const customConfig = toLlmConfig(settings);
 
-  const browserAi = getBrowserAiModel(globalThis);
-  if (browserAi) {
-    const attempt = await transcreateWithBrowserAi(browserAi, input);
-    if (attempt.ok) {
-      return { kind: "result", engine: "browser-ai", data: attempt.data, notes };
-    }
-    notes.push(attempt.reason);
-  } else {
-    notes.push(translate(locale, "engine.browserAi.detail"));
+  const attempts: EngineAttempt<TranscreateResponse>[] = [
+    {
+      engine: "custom",
+      available: config.customAvailable,
+      unavailableReason: translate(locale, "popup.profileMissing"),
+      run: async () => {
+        const result = await callTranscreate(
+          { ...customConfig, timeoutMs: CUSTOM_TIMEOUT_MS },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Custom API failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "ollama",
+      available: true,
+      run: async () => {
+        const model = settings.ollamaModel.trim() || (await discoverOllamaModel(settings, notes));
+        if (!model) {
+          return { ok: false, reason: "Ollama was not detected on this computer." };
+        }
+        const result = await callTranscreate(
+          {
+            ...toOllamaLlmConfig(settings, model),
+            timeoutMs: OLLAMA_TIMEOUT_MS,
+          },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Ollama (${model}) failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "browser-ai",
+      available: config.browserApi !== undefined,
+      unavailableReason: "Chrome built-in AI (LanguageModel) is not available.",
+      run: async () => {
+        const result = await transcreateWithBrowserAi(config.browserApi, input);
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: result.reason };
+      },
+    },
+    {
+      engine: "local-model",
+      available: config.localAvailable,
+      unavailableReason: "The offscreen document is not available in this browser.",
+      run: async () => {
+        const generated = await localGenerate(settings, {
+          ...buildTranscreatePrompts(input),
+          maxNewTokens: 1_200,
+        });
+        if (!generated.ok) {
+          return generated;
+        }
+        const parsed = parseModelJson(generated.data.text, transcreateResponseSchema);
+        return parsed.ok
+          ? { ok: true, data: parsed.data }
+          : {
+              ok: false,
+              reason: `Local model returned unusable JSON: ${parsed.error.message}`,
+            };
+      },
+    },
+  ];
+
+  const outcome = await routeSilently(attempts);
+  if (!outcome.ok) {
+    return {
+      kind: "error",
+      reason: translate(locale, "drawer.engineFailed"),
+      notes: [...notes, ...outcome.notes],
+    };
   }
-
-  const wantsOllama =
-    settings.mode === "ollama" || (settings.mode === "zero" && settings.ollamaModel.trim().length > 0);
-  if (wantsOllama) {
-    const model = await resolveOllamaModel(settings, notes);
-    if (model) {
-      const attempt = await callTranscreate(
-        {
-          ...toOllamaLlmConfig(settings, model),
-          timeoutMs: OLLAMA_TIMEOUT_MS,
-        },
-        input,
-      );
-      if (attempt.ok) {
-        return { kind: "result", engine: "ollama", data: attempt.data, notes };
-      }
-      notes.push(`Ollama (${model}) failed: ${errorText(attempt.error)}`);
-    }
-  }
-
-  const config = toLlmConfig(settings);
-  if (config.apiKey.trim()) {
-    const attempt = await callTranscreate(
-      { ...config, timeoutMs: CUSTOM_TIMEOUT_MS },
-      input,
-    );
-    if (attempt.ok) {
-      return { kind: "result", engine: "custom", data: attempt.data, notes };
-    }
-    notes.push(`Custom API failed: ${errorText(attempt.error)}`);
-  } else if (settings.mode === "custom") {
-    notes.push(translate(locale, "popup.profileMissing"));
-  }
-
-  const bridge = buildTranscreateBridge(settings, input);
   return {
-    kind: "bridge",
-    engine: "bridge",
-    bridge,
-    reason: fallbackReason(settings),
-    notes,
+    kind: "result",
+    engine: outcome.engine,
+    data: outcome.data,
+    notes: [...notes, ...outcome.notes],
   };
 }
 
-/** Engine router for the Vibe Check panel, with the same fallback order. */
 export async function generateVibeCheck(
   settings: ExtensionSettings,
   input: VibeCheckInput,
 ): Promise<GenerateOutcome<VibeCheckResponse>> {
-  const notes: string[] = [];
   const locale = uiLocale(settings);
+  const config = baseRouterConfig(settings, locale);
+  const notes: string[] = [];
+  const customConfig = toLlmConfig(settings);
 
-  const browserAi = getBrowserAiModel(globalThis);
-  if (browserAi) {
-    const attempt = await vibeCheckWithBrowserAi(browserAi, input);
-    if (attempt.ok) {
-      return { kind: "result", engine: "browser-ai", data: attempt.data, notes };
-    }
-    notes.push(attempt.reason);
-  } else {
-    notes.push(translate(locale, "engine.browserAi.detail"));
+  const attempts: EngineAttempt<VibeCheckResponse>[] = [
+    {
+      engine: "custom",
+      available: config.customAvailable,
+      unavailableReason: translate(locale, "popup.profileMissing"),
+      run: async () => {
+        const result = await callVibeCheck(
+          { ...customConfig, timeoutMs: CUSTOM_TIMEOUT_MS },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Custom API failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "ollama",
+      available: true,
+      run: async () => {
+        const model = settings.ollamaModel.trim() || (await discoverOllamaModel(settings, notes));
+        if (!model) {
+          return { ok: false, reason: "Ollama was not detected on this computer." };
+        }
+        const result = await callVibeCheck(
+          {
+            ...toOllamaLlmConfig(settings, model),
+            timeoutMs: OLLAMA_TIMEOUT_MS,
+          },
+          input,
+        );
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: `Ollama (${model}) failed: ${errorText(result.error)}` };
+      },
+    },
+    {
+      engine: "browser-ai",
+      available: config.browserApi !== undefined,
+      unavailableReason: "Chrome built-in AI (LanguageModel) is not available.",
+      run: async () => {
+        const result = await vibeCheckWithBrowserAi(config.browserApi, input);
+        return result.ok
+          ? { ok: true, data: result.data }
+          : { ok: false, reason: result.reason };
+      },
+    },
+    {
+      engine: "local-model",
+      available: config.localAvailable,
+      unavailableReason: "The offscreen document is not available in this browser.",
+      run: async () => {
+        const generated = await localGenerate(settings, {
+          ...buildVibeCheckPrompts(input),
+          maxNewTokens: 1_000,
+        });
+        if (!generated.ok) {
+          return generated;
+        }
+        const parsed = parseModelJson(generated.data.text, vibeCheckResponseSchema);
+        return parsed.ok
+          ? { ok: true, data: parsed.data }
+          : {
+              ok: false,
+              reason: `Local model returned unusable JSON: ${parsed.error.message}`,
+            };
+      },
+    },
+  ];
+
+  const outcome = await routeSilently(attempts);
+  if (!outcome.ok) {
+    return {
+      kind: "error",
+      reason: translate(locale, "drawer.engineFailed"),
+      notes: [...notes, ...outcome.notes],
+    };
   }
-
-  const wantsOllama =
-    settings.mode === "ollama" || (settings.mode === "zero" && settings.ollamaModel.trim().length > 0);
-  if (wantsOllama) {
-    const model = await resolveOllamaModel(settings, notes);
-    if (model) {
-      const attempt = await callVibeCheck(
-        {
-          ...toOllamaLlmConfig(settings, model),
-          timeoutMs: OLLAMA_TIMEOUT_MS,
-        },
-        input,
-      );
-      if (attempt.ok) {
-        return { kind: "result", engine: "ollama", data: attempt.data, notes };
-      }
-      notes.push(`Ollama (${model}) failed: ${errorText(attempt.error)}`);
-    }
-  }
-
-  const config = toLlmConfig(settings);
-  if (config.apiKey.trim()) {
-    const attempt = await callVibeCheck(
-      { ...config, timeoutMs: CUSTOM_TIMEOUT_MS },
-      input,
-    );
-    if (attempt.ok) {
-      return { kind: "result", engine: "custom", data: attempt.data, notes };
-    }
-    notes.push(`Custom API failed: ${errorText(attempt.error)}`);
-  } else if (settings.mode === "custom") {
-    notes.push(translate(locale, "popup.profileMissing"));
-  }
-
-  const bridge = buildVibeBridge(settings, input);
   return {
-    kind: "bridge",
-    engine: "bridge",
-    bridge,
-    reason: translate(locale, "drawer.bridgeFallbackReason"),
-    notes,
+    kind: "result",
+    engine: outcome.engine,
+    data: outcome.data,
+    notes: [...notes, ...outcome.notes],
   };
 }
 
-/** Status shown in settings: built-in AI availability and local Ollama reachability. */
+/* -------------------------------------------------------------------------- */
+/* Status                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export async function getLocalModelStatus(
+  settings: ExtensionSettings,
+): Promise<LocalModelStatus> {
+  const response = await sendToOffscreen<LocalModelStatus>({
+    type: "local-model:status",
+    modelId: settings.localModelId,
+  });
+  if (!response.ok) {
+    return {
+      supported: false,
+      downloaded: false,
+      modelId: settings.localModelId,
+      message: response.error.message,
+      progress: lastLocalProgress,
+    };
+  }
+  lastLocalProgress = response.data.progress ?? lastLocalProgress;
+  return response.data;
+}
+
+export async function downloadLocalModel(
+  settings: ExtensionSettings,
+): Promise<LocalModelStatus> {
+  const response = await sendToOffscreen<LocalModelStatus>({
+    type: "local-model:download",
+    modelId: settings.localModelId,
+  });
+  if (!response.ok) {
+    return {
+      supported: false,
+      downloaded: false,
+      modelId: settings.localModelId,
+      message: response.error.message,
+      progress: lastLocalProgress,
+    };
+  }
+  lastLocalProgress = response.data.progress ?? lastLocalProgress;
+  return response.data;
+}
+
+/** Status shown in settings and the popup. */
 export async function getEngineStatus(settings: ExtensionSettings): Promise<EngineStatus> {
   const browserAi = await checkBrowserAiAvailability(getBrowserAiModel(globalThis));
 
@@ -273,12 +516,18 @@ export async function getEngineStatus(settings: ExtensionSettings): Promise<Engi
     timeoutMs: 1_500,
   });
 
+  const customConfig = toLlmConfig(settings);
+  const localModel = await getLocalModelStatus(settings);
+
   return {
     browserAi: browserAi.availability,
     browserAiMessage: browserAi.message,
     ollamaReachable: listed.ok,
     ollamaModels: listed.ok ? listed.data.models.map((model) => model.name) : [],
     ollamaHint: listed.ok ? undefined : errorText(listed.error),
+    customConfigured: customConfig.apiKey.trim().length > 0,
+    customModel: customConfig.model,
+    localModel,
   };
 }
 

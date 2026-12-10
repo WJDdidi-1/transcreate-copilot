@@ -4,7 +4,7 @@
 
 TransCreate Copilot 是一个开源的跨语言 / 跨文化 transcreation（创译）工具集。它把母语草稿改写成目标社区里长期成员会写出的自然表达，同时也能解读外语帖子背后的情绪、潜台词和玩梗。
 
-Chrome 扩展开箱即用：**不需要 API Key、不需要账号、不需要 TransCreate 服务器**。有 Chrome 内置 AI 时直接在设备上生成；也可以用本机 Ollama；两者都不可用时，扩展会组装一份完整的 super prompt，复制到 ChatGPT、Gemini、Claude 或 DeepSeek 即可。自定义 OpenAI 兼容 API Key 仍然保留，作为高级选项。
+Chrome 扩展开箱即用：**不需要 API Key、不需要账号、不需要 TransCreate 服务器**。它直接在输入框里**原地改写**草稿，不跳标签页、不需要复制粘贴。静默引擎会依次尝试自定义 OpenAI 兼容端点、本机 Ollama、Chrome 内置 AI，最后是首次下载后完全离线的 ONNX 本地模型。
 
 [English](./README.md) | 简体中文
 
@@ -19,7 +19,7 @@ Chrome 扩展开箱即用：**不需要 API Key、不需要账号、不需要 Tr
 
 | 交付物 | 路径 | 作用 |
 | --- | --- | --- |
-| 跨文化创译引擎 | `packages/core`（`@transcreate/core`） | 平台规则库、Prompt 管线、严格 JSON 校验、零 Key super prompt 构建器、Chrome 内置 AI 适配器、Ollama 模型发现，以及 BYOK OpenAI 兼容客户端与结构化容错。纯 TypeScript + zod + vitest，不引入任何 Node-only 模块，可直接打进浏览器扩展。 |
+| 跨文化创译引擎 | `packages/core`（`@transcreate/core`） | 平台规则库、创译与原地改写 Prompt、严格 JSON 校验、Chrome 内置 AI 适配器、Ollama 模型发现，以及 BYOK OpenAI 兼容客户端与结构化容错。纯 TypeScript + zod + vitest，不引入任何 Node-only 模块，可直接打进浏览器扩展。 |
 | Agent Skill | `packages/skill/transcreate-social` | 标准 `SKILL.md` + Reddit / X / Product Hunt / 反 AI 腔参考文件，可用于 OpenCode、Claude Code 或任何 Agent Skills 宿主。 |
 | Chrome 扩展 | `apps/extension` | Manifest V3，WXT + React + Tailwind。在 Reddit、X、Product Hunt 页面内提供划词 Vibe Check 和创译抽屉。 |
 | 配额路由 | `packages/quota-router`（`@transcreate/quota-router`） | 按配额调度模型：OpenCode Go 负责执行，Antigravity Pro 只做评审，ZCode 作为应急池，最后回落到本地静态规则。含快照、只追加的用量日志、CLI 和 `.orca/routing.json`。 |
@@ -57,20 +57,21 @@ pnpm growth:poll          # 默认 DRY_RUN=true
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Chrome MV3 扩展 (apps/extension)                                    │
 │                                                                     │
-│  Popup / Options ────── chrome.storage.local（模式 + 可选密钥）      │
+│  Popup / Options ────── chrome.storage.local（配置 + 可选密钥）      │
 │        │                                                            │
 │  Content script（Shadow DOM，仅 4 个站点）                          │
-│    ├─ 划词浮标 ──────► Vibe Check 面板                              │
-│    └─ 悬浮抽屉 ──────► 创译 + 复制 / 插入                           │
+│    ├─ /tc、//、/tech 等触发词 ──► 原地改写                          │
+│    ├─ Alt+T / 微型图标 ────────► 原地改写 + 结果条                   │
+│    ├─ 划词浮标 ────────────────► Vibe Check 面板                    │
+│    └─ 悬浮抽屉 ────────────────► 创译 + 复制 / 插入                 │
 │        │                                                            │
 │        └──── chrome.runtime 消息 ────► Background service worker    │
-│                                              │ 引擎路由              │
-│                                              ├─ 1. Chrome 内置 AI   │
-│                                              │    (LanguageModel)   │
+│                                              │ 静默引擎路由          │
+│                                              ├─ 1. 自定义 API (BYOK)│
 │                                              ├─ 2. Ollama /v1       │
-│                                              ├─ 3. 自定义 API (BYOK)│
-│                                              └─ 4. super prompt     │
-│                                                   桥 → Web AI       │
+│                                              ├─ 3. Chrome 内置 AI   │
+│                                              └─ 4. offscreen ONNX   │
+│                                                   本地模型           │
 └─────────────────────────────────────────────────────────────────────┘
                               │ 引用
                               ▼
@@ -79,8 +80,8 @@ pnpm growth:poll          # 默认 DRY_RUN=true
 │                                                                     │
 │  platforms/  reddit · x · producthunt · 解析器 · 长度限制            │
 │  prompts/    transcreate（3 个版本 + 文化警告 + AI 腔检测）          │
+│              rewrite（3 个可直接入框的版本，无分析）                 │
 │              vibeCheck（氛围 + 潜台词 + 俚语 + 回复角度）            │
-│              superPrompt（可粘贴的零 Key 简报 + Web AI URL）         │
 │  client/     Chrome 内置 AI · Ollama 发现 · fetch + 超时             │
 │              zod 校验 · 容忍代码围栏/前后废话的 JSON 提取            │
 └─────────────────────────────────────────────────────────────────────┘
@@ -204,10 +205,11 @@ pnpm --filter extension build
 3. 点击 **加载已解压的扩展程序**，选择 `apps/extension/.output/chrome-mv3`。
 4. 完成，默认 **No API** 模式无需任何配置。只有想切换引擎、设置母语或 persona 时才需要打开 popup。
 5. 打开 Reddit、X 或 Product Hunt：
-   - 选中一段外语文本 → 点击 **Decode vibe**。
-   - 点击右下角 **TransCreate** 悬浮按钮（或按 `Alt+Shift+T`）→ 粘贴草稿 → 选择语气 → 生成三个版本、文化警告和被拦截的 AI 腔表达。
-   - 点击 **Copy**，或 **Insert** 插入到当前聚焦的输入框 / 编辑器。
-   - 如果设备上没有可用引擎，抽屉会显示 **"No key needed — copy this prompt or open web AI"**，而不是报错。复制组装好的 prompt，或直接打开你选择的 Web AI。
+   - 聚焦任意回复框，输入草稿，在末尾输入 `/tc `（或 `//`、`/casual`、`/tech`、`/story`）。输入框会原地改写，小结果条提供其他版本、切换语气和 **Undo**。
+   - 或按 `Alt+T`（macOS 为 `Option+T`），也可以点击输入框右下角的微型 ✦ 图标。
+   - 选中外语文本 → 点击 **Decode vibe** 解读社区语境。
+   - 点击右下角 **TransCreate** 悬浮按钮（或按 `Alt+Shift+T`）打开完整抽屉：三个版本、文化警告和被拦截的 AI 腔表达。
+   - 所有结果都留在当前页面，不会打开 ChatGPT、Gemini、Claude 或 DeepSeek。
 
 带 HMR 的本地开发：
 
@@ -215,23 +217,35 @@ pnpm --filter extension build
 pnpm dev:extension
 ```
 
-### 三种生成方式（零 Key 优先）
+### 四个静默引擎（严格按此顺序）
 
-引擎路由会按顺序尝试，**绝不会因为缺少 Key 而卡死**：
+路由在后台执行，**绝不会打开标签页**。某一层失败只会变成一条可读提示，并继续回退：
 
-| 模式 | 配置 | 行为 |
-| --- | --- | --- |
-| **1. No API（默认）** | 无 | 有 Chrome 内置 AI（`LanguageModel`）时完全在设备上运行同一套 prompt；不可用时，扩展在本地组装完整的 super prompt，复制或打开 ChatGPT、Gemini、Claude、DeepSeek。 |
-| **2. Local Ollama** | 安装 Ollama、`ollama serve`、拉取模型，点击 **Detect models** | 通过 Ollama `/api/tags` 列出本机模型，再用本地 OpenAI 兼容 `/v1/chat/completions` 生成。不需要 Key，数据不离开本机。 |
-| **3. Custom API key** | Base URL、Key、模型 | 任意 OpenAI 兼容端点（OpenAI、OpenRouter、Groq、自建网关等），高级 BYOK 选项。 |
+| 优先级 | 引擎 | 配置 | 行为 |
+| --- | --- | --- | --- |
+| **1** | 自定义 API Key | Base URL、Key、模型 | 最快。任意 OpenAI 兼容端点（OpenAI、OpenRouter、Groq、自建网关）。不弹窗、不跳转。 |
+| **2** | 本机 Ollama | 安装 Ollama、`ollama serve`、拉取模型 | 自动探测 `/api/tags`，调用本地 OpenAI 兼容 `/v1/chat/completions`。数据不离开本机。 |
+| **3** | Chrome 内置 AI | 支持 `LanguageModel` 的 Chrome 与已下载模型 | 完全在设备端生成，设置页显示可用性。 |
+| **4** | 离线 ONNX 模型 | 无需配置；首次使用时下载一次 | 在 **offscreen 文档**中通过 `@huggingface/transformers` 运行 `onnx-community/Qwen2.5-1.5B-Instruct`（优先 WebGPU，否则 WASM）。之后从缓存离线运行。 |
 
-单次请求的回退顺序：**Chrome 内置 AI → Ollama（选中或已配置时）→ 自定义 API（保存了 Key 时）→ super prompt 桥**。某个引擎失败只会变成一条可读提示并继续回退，不会出现错误墙。
+结果会标明由哪个引擎生成；如果四层全部失败，输入框保持不变，结果条显示可操作的错误，而不是崩溃。
 
 #### Chrome 内置 AI 要求
 
 - 支持 `LanguageModel`（Prompt API）的 Chrome / Chromium 版本。
 - 已下载设备端模型。设置页会显示 `Ready`、`Model not downloaded` 或 `Not available here`；如果显示可下载，打开 `chrome://components` 下载设备端模型。
 - 生成在 background service worker 中运行，不在页面的 main world 中运行。
+
+#### 原地改写引擎
+
+支持 `<textarea>`、`<input type="text|search">` 和 `[contenteditable="true"]`。
+
+- **文字触发词：** 在草稿末尾输入 `/tc ` 或 `// `（当前站点规则）、`/casual `/`/tech `/`/story `（语气），然后按空格或 Enter。只有光标在输入框末尾时才匹配；正文中间、转义（`\/tc`）和 URL（`https://`）里的字符会被忽略。所有触发词都能在 **设置 → 快捷键与触发词** 中编辑。
+- **快捷键：** 默认 `Alt+T`（macOS 为 `Option+T`），在页面内匹配（不使用 `chrome.commands`），因此能按输入框生效。支持任意 `Alt/Ctrl/⌘ + 按键` 组合，非法组合会显示可读错误。
+- **微型触发：** 聚焦输入框时，右下角出现一个很小的 ✦ 图标，点击即开始改写。
+- **结果条：** `✓ 已本地化（去 AI 味）`、版本 1/2/3 切换、语气切换和 **撤销**。加载、模型下载进度和错误都显示在结果条里，页面不会跳转。
+- **受控编辑器：** 先全选输入框，优先 `execCommand("insertText")`，失败时用 `DataTransfer` 模拟 `ClipboardEvent("paste")`，并始终派发 `beforeinput`/`input`/`change`，让 React、Draft.js、Lexical 更新状态并启用发送按钮。contenteditable 的撤销会恢复完整保存的 `innerHTML`。
+- **输出语言：** 自动匹配页面语言（英文页面 → 英文，日文页面 → 日文），也可以在设置中固定覆盖。
 
 #### Ollama 配置
 
@@ -243,11 +257,13 @@ ollama pull llama3.2
 
 在设置中选择 **Local Ollama**，保留默认 `http://localhost:11434/v1`，点击 **Detect models**，选择一个模型。Ollama 未运行时 UI 会给出 `ollama serve` 的可读提示，而不是崩溃。
 
-#### Web AI 桥
+#### 本地离线模型
 
-桥是 `@transcreate/core` 中的本地 prompt 构建器，包含平台文化、反 AI 黑名单、语气要求、长度限制、排版规则和严格 JSON 契约。一键复制完整 prompt，并在新标签页打开所选 Web AI。ChatGPT 在长度允许时通过 `?q=` 预填；Gemini、Claude、DeepSeek 打开聊天页并依赖剪贴板粘贴。目标站点可在设置中修改。
+第四个引擎是可选的，并且完全懒加载。只有 offscreen 文档真正执行改写时才会导入 `@huggingface/transformers`；设置页也可以提前下载。模型权重从 Hugging Face **只下载一次**（默认 `onnx-community/Qwen2.5-1.5B-Instruct`，可修改），存入浏览器缓存，之后离线复用。首次改写会把下载进度（百分比和字节数）实时推送到页面结果条。
 
-Chrome 内置 AI 不需要 Key；桥不需要 Key；只有 **Custom API key** 模式需要。
+ONNX Runtime 的 WASM 资源由 `apps/extension/scripts/copy-onnx-assets.mjs` 在构建时复制到 `public/onnx`，offscreen 页面通过 `env.backends.onnx.wasm.wasmPaths` 从扩展包内加载。扩展 CSP 为此加入了 `wasm-unsafe-eval`。如果 WebGPU/WASM 初始化失败，会显示清晰的“本地模型不可用”状态，输入框保持不变，错误显示在结果条里，不会让改写崩溃。
+
+只有自定义 API 引擎需要 Key；Ollama、Chrome 内置 AI 和本地模型都不需要。
 
 ### 安装 Agent Skill
 
@@ -308,32 +324,37 @@ if (result.ok) {
 
 所有调用都返回可判别结果。错误会被归类为 `config`、`invalid_input`、`network`、`timeout`、`http`、`invalid_response`、`invalid_json` 或 `invalid_shape`，调用方永远不会拿到裸的 `JSON.parse` 异常。
 
-不需要任何配置，直接构建零 Key super prompt：
+用同一套平台规则构建紧凑的原地改写：
 
 ```ts
-import { buildTranscreateSuperPrompt, buildWebAiUrl } from "@transcreate/core";
+import { callRewrite, buildRewritePrompts } from "@transcreate/core";
 
-const { prompt } = buildTranscreateSuperPrompt({
+const input = {
   sourceText: "我们做了一款帮助独立开发者写 Reddit 帖子的工具。",
   sourceLang: "Simplified Chinese",
-  targetPlatform: "reddit",
-  tone: "casual",
-});
+  targetPlatform: "reddit" as const,
+  tone: "casual" as const,
+  targetLang: "English",
+};
 
-const { url, target, includedInQuery } = buildWebAiUrl(prompt, "chatgpt");
-console.log(target.label, includedInQuery, url);
+console.log(buildRewritePrompts(input).user);
+
+const result = await callRewrite(
+  { baseUrl: "https://api.openai.com/v1", apiKey: "sk-...", model: "gpt-4o-mini" },
+  input,
+);
 ```
 
-其他零 Key 引擎也在同一模块中导出：`buildVibeCheckSuperPrompt`、`checkBrowserAiAvailability`、`transcreateWithBrowserAi`、`listOllamaModels`、`ollamaTagsUrl`。
+其他静默引擎也在同一模块中导出：`checkBrowserAiAvailability`、`rewriteWithBrowserAi`、`transcreateWithBrowserAi`、`listOllamaModels`、`ollamaTagsUrl`。
 
 ## 零 Key 优先、隐私与权限
 
-- **默认不需要 Key：** Chrome 内置 AI 和复制/打开 Web AI 的桥都不需要 Key、账号，扩展自身也不会发起远程请求。自定义 API Key 是可选的高级功能。
-- **本地优先：** Chrome 内置 AI 不可用时，路由器可以使用 `localhost` 上的 Ollama。只有 **Custom API key** 模式会把数据发到远程端点。
-- **存储：** 模式、模型名、语言、persona 和可选密钥保存在 `chrome.storage.local`。Content script 只能拿到公开配置（模式、语言、persona、`hasApiKey`），永远拿不到密钥。
-- **网络：** 所有远程 LLM 请求都由 background service worker 发出，页面不会遇到 CORS，密钥也不会暴露给页面脚本。内置 AI 在设备端运行；Ollama 请求留在 localhost；super prompt 桥本身不发起请求。
+- **默认不需要 Key：** Chrome 内置 AI 和离线 ONNX 模型不需要 Key、账号或项目服务器。自定义 API Key 是可选的高级功能。
+- **本地优先：** 在可选的自定义端点之后，路由器优先使用 `localhost` 上的 Ollama，然后是设备端 Chrome AI，最后是已缓存的本地模型。只有用户配置的端点会收到远程请求。
+- **存储：** 模型名、语言、persona、快捷键、触发词、输出语言和可选密钥保存在 `chrome.storage.local`。Content script 只能拿到不含密钥的公开配置。
+- **网络：** 所有远程 LLM 请求都由 background service worker 发出，页面不会遇到 CORS，密钥也不会暴露给页面脚本。内置 AI 和本地模型在设备端运行；Ollama 请求留在 localhost；只有模型下载会访问 Hugging Face。
 - **`host_permissions`：** 仍然保留 `https://*/*`，因为自定义端点（或 HTTPS 的 Ollama 主机）可以是任意用户提供的来源；`http://localhost/*` 和 `http://127.0.0.1/*` 用于默认本地 Ollama。扩展只会请求用户保存的 base URL。Content script 的匹配范围严格限制在 `reddit.com`、`x.com`、`twitter.com`、`producthunt.com`，不会读取或修改其他网站。
-- **最小权限：** 仅 `storage` 和 `activeTab`。没有 `tabs`、没有 `webRequest`、没有剪贴板权限（UI 使用 Clipboard API，并提供 DOM 兜底）。
+- **最小权限：** 仅 `storage`、`activeTab` 和 `offscreen`。没有 `tabs`、没有 `webRequest`、没有剪贴板权限（原地改写使用 DOM 事件和 ClipboardEvent 兜底；复制使用 Clipboard API 与 DOM 兜底）。
 - **隐私：** 完整政策见 [PRIVACY.md](./PRIVACY.md)。Chrome 应用商店文案与审核材料见 [docs/store](./docs/store/README.md)。
 
 ## 仓库结构
@@ -344,14 +365,15 @@ transcreate-copilot/
 │   └── extension/                  # WXT + React + Tailwind MV3 扩展
 │       ├── entrypoints/            # background, content, popup, options
 │       ├── components/             # SettingsPage, ContentApp
-│       ├── lib/                    # settings, messaging, clipboard, insert
+│       ├── entrypoints/offscreen/  # 本地 ONNX 模型宿主（懒加载）
+│       ├── lib/                    # settings、triggers、shortcut、insert、inline controller
 │       └── wxt.config.ts
 ├── packages/
 │   ├── core/                       # @transcreate/core
 │   │   ├── src/platforms/          # reddit, x, producthunt, 注册表/解析器, 长度限制
-│   │   ├── src/prompts/            # transcreate, vibeCheck, superPrompt
+│   │   ├── src/prompts/            # transcreate、rewrite、vibeCheck
 │   │   ├── src/client/             # JSON、LLM、Ollama、Chrome 内置 AI
-│   │   └── tests/                  # 78 个 Vitest 测试
+│   │   └── tests/                  # 101 个 Vitest 测试
 │   └── skill/
 │       ├── transcreate-social/     # SKILL.md + references/
 │       └── README.md
@@ -367,7 +389,7 @@ transcreate-copilot/
 | 命令 | 作用 |
 | --- | --- |
 | `pnpm -r typecheck` | 对所有包和扩展执行严格 TypeScript 检查。 |
-| `pnpm -r test` | 运行核心引擎的 Vitest 测试（平台、Prompt、super prompt、JSON、LLM、Ollama、内置 AI）。 |
+| `pnpm -r test` | 运行核心引擎（平台、Prompt、rewrite、JSON、LLM、Ollama、内置 AI）与扩展（触发词、快捷键、路由、撤销）的 Vitest 测试。 |
 | `pnpm -r build` | 构建 core（`dist`）和扩展（`.output/chrome-mv3`）。 |
 | `pnpm --filter @transcreate/core test` | 只跑引擎测试。 |
 | `pnpm dev:extension` | WXT HMR 开发服务器。 |
@@ -379,19 +401,20 @@ CI 在 push 和 pull request 时严格执行 `pnpm -r typecheck && pnpm -r test 
 - **规则是数据。** 每个平台规则都是 zod 校验的对象，Prompt 会原样渲染这些规则。新增社区只需要加规则文件和测试，不需要重写 Prompt。
 - **域名解析有防御性。** `www.`、任意子域名、端口、结尾点号以及 `twitter.com` → `x.com` 别名都能命中；`reddit.com.evil.example` 这类仿冒域名不会。
 - **JSON 契约校验两次。** Prompt 要求严格形状，zod 再校验解析结果；同时容忍 ```json 代码围栏、前置说明和后置废话。
-- **引擎路由不会走进死胡同。** 内置 AI、Ollama 和自定义客户端都返回同一种校验后的结构；所有直连引擎都不可用时，路由器会用完全相同的规则组装 super prompt，而不是显示 Key 错误。
-- **桥是纯函数。** `buildTranscreateSuperPrompt` / `buildVibeCheckSuperPrompt` 不读取存储、密钥或网络，因此通用兜底可以单独单元测试，也不依赖 Chrome API。
+- **路由器是固定优先级列表。** 自定义 Key → Ollama → 内置 AI → 本地模型。纯函数 `routeSilently` 已单测顺序、不可用引擎、抛错和回退；background 只负责提供各引擎实现。
+- **输入框替换优先走框架路径。** `execCommand("insertText")` 保留 React/Draft 状态，粘贴事件和原生 value setter 只是兜底。撤销对输入框保存 value + 选区，对富文本保存完整 `innerHTML`。
 - **Shadow DOM 不是可选项。** Reddit 和 X 的全局 CSS 很有侵略性；UI 挂载在 Shadow DOM 中并隔离事件，页面既不能改样式也拦不住交互。
 
 ## 已知限制
 
 - 目前只打包 Chrome / Chromium，没有 Firefox 和 Safari 版本。
 - **Chrome 内置 AI 与版本和设备相关。** 需要支持 `LanguageModel` API 的 Chrome 构建，并已下载设备端模型。设置页会显示可用性和下载状态；不可用时会自动回退，而不是报错。
-- **Web AI URL 长度有限。** 只有编码后的 URL 低于桥的保守上限时，ChatGPT 才会通过 `?q=` 预填；更长时仍会打开聊天页并把完整 prompt 复制到剪贴板，Gemini、Claude、DeepSeek 始终依赖粘贴。
+- **本地模型是一次性下载。** 首次本地改写会从 Hugging Face 拉取约 1 GB 的量化权重。网络较慢时可能超过 MV3 service worker 的消息窗口；进度条会尽量上报，设置页也可以提前下载。之后模型会被缓存并离线运行。有 WebGPU 时使用 WebGPU，否则 WASM 较慢；1.5B 模型有时只返回一个版本而不是三个。
 - **Ollama 必须正在运行。** 扩展会自动扫描 `http://localhost:11434/v1` 并列出模型，但无法替你启动 daemon。远程 Ollama 如果使用明文 `http://`，需要补充对应 host 权限（HTTPS 远程主机可用现有 `https://*/*`）。
 - 输出质量取决于用户带来的模型；小模型更容易无法满足严格 JSON。路由器会自动回退，UI 仍保留可读提示和 Retry 按钮。
 - 平台规则是通用默认值，不是每个 subreddit 规则的实时镜像。发布前仍应阅读具体社区的 sidebar；Prompt 会在提供社区信息时要求模型尊重它。
-- 富文本编辑器（X 的 composer、contenteditable 区域）的插入是 best-effort；找不到可编辑焦点时会自动改为复制。
+- 对高度定制的富文本编辑器，原地替换是 best-effort。扩展会派发 React、Draft.js、Lexical 监听的事件，但完全禁止合成文本插入的站点仍可能需要手动粘贴；抽屉里的复制功能始终可用。
+- 仅支持 Chrome：offscreen 文档和 `wasm-unsafe-eval` CSP 都是 MV3 Chrome 的能力。
 - 工具优化表达并提示文化风险，但不负责事实核查，也不能验证你的产品是否真的有效。
 
 ## 贡献

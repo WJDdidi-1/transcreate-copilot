@@ -1,8 +1,6 @@
 import {
   LANGUAGES,
-  customWebAiLabel,
   detectLanguage,
-  getWebAiTarget,
   languageNativeName,
   resolveQuickPlatformId,
   type PlatformId,
@@ -10,9 +8,11 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { browser } from "wxt/browser";
 import type { EngineStatus } from "../lib/engine-contract";
+import { planSilentEngines, type SilentEngineId } from "../lib/engine-router";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
 import { sendBackground } from "../lib/messaging";
 import { openSettingsSection } from "../lib/navigation";
+import { parseShortcut } from "../lib/shortcut";
 import {
   DEFAULT_SETTINGS,
   activeProfile,
@@ -22,7 +22,6 @@ import {
   type ExtensionSettings,
 } from "../lib/settings";
 import { LanguageSelect } from "./LanguageSelect";
-import { QuickStartCard } from "./QuickStartCard";
 import { QuickTranscreateCard } from "./QuickTranscreateCard";
 
 interface Feedback {
@@ -32,6 +31,13 @@ interface Feedback {
 }
 
 const QUICK_PLATFORM_KEY = "transcreate:quick-platform";
+
+const ENGINE_SHORT: Record<SilentEngineId, "custom" | "ollama" | "browserAi" | "localModel"> = {
+  custom: "custom",
+  ollama: "ollama",
+  "browser-ai": "browserAi",
+  "local-model": "localModel",
+};
 
 const personaInputClass =
   "min-w-0 flex-1 rounded-lg border border-black/[0.08] bg-[#fafafa] px-2 py-1 text-[11px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500/50 focus:ring-2 focus:ring-emerald-400/15 dark:border-white/10 dark:bg-[#0a101c] dark:text-slate-100 dark:placeholder:text-slate-600";
@@ -43,7 +49,6 @@ export default function PopupSettings() {
   const [loading, setLoading] = useState(true);
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [personaEditing, setPersonaEditing] = useState(false);
   const [personaDraft, setPersonaDraft] = useState("");
   const [quickPlatform, setQuickPlatform] = useState<PlatformId>("reddit");
@@ -51,8 +56,8 @@ export default function PopupSettings() {
   const mainRef = useRef<HTMLDivElement | null>(null);
 
   // Chrome can restore the popup document's previous scroll offset. The root is
-  // now a fixed 380px column with its own header, so force both scroll roots to
-  // the top on mount: the title and the language/gear/help buttons stay visible.
+  // a fixed 380px column with no page scroll, so force both scroll roots to the
+  // top on mount: the title and the language/gear buttons stay visible.
   useEffect(() => {
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
@@ -159,31 +164,41 @@ export default function PopupSettings() {
   }
 
   const configured = hasConfiguredKey(settings);
-  const targetLabel =
-    settings.webAiTarget === "custom"
-      ? settings.customWebAiName.trim() ||
-        (settings.customWebAiUrl.trim()
-          ? customWebAiLabel("", settings.customWebAiUrl)
-          : t("webai.customEmptyName"))
-      : getWebAiTarget(settings.webAiTarget).label;
+  const available = engineStatus
+    ? planSilentEngines({
+        custom: engineStatus.customConfigured,
+        ollama: engineStatus.ollamaReachable,
+        browserAi: engineStatus.browserAi === "available",
+        localModel: engineStatus.localModel.supported,
+      })
+    : [];
+  const primary = available[0];
+  const shortcut = parseShortcut(settings.shortcut);
+  const shortcutLabel = shortcut.ok ? shortcut.label : "Alt+T";
 
-  const readyLabel =
-    settings.mode === "custom" && configured
-      ? t("popup.statusReadyActive")
-      : t("popup.statusReady");
-
-  const enginePill =
-    engineStatus?.browserAi === "available"
-      ? t("popup.statusEngine", { engine: t("popup.engineChromeAi") })
-      : configured
-        ? t("popup.statusEngine", {
-            engine: activeProfile(settings)?.model || t("engine.label.custom"),
-          })
-        : settings.mode === "ollama" && engineStatus?.ollamaReachable
-          ? t("popup.statusEngine", {
-              engine: settings.ollamaModel || t("engine.label.ollama"),
-            })
-          : t("popup.statusBridge", { target: targetLabel });
+  const engineText = (() => {
+    if (!engineStatus) {
+      return t("settings.engineChecking");
+    }
+    if (!primary) {
+      return t("popup.engineNone");
+    }
+    const label = t(`engine.short.${ENGINE_SHORT[primary]}`);
+    if (primary === "custom") {
+      return t("popup.engineStatus", {
+        engine: `${label} · ${activeProfile(settings)?.model || engineStatus.customModel}`,
+      });
+    }
+    if (primary === "ollama") {
+      return t("popup.engineStatus", {
+        engine: `${label} · ${engineStatus.ollamaModels[0] || settings.ollamaModel || "localhost"}`,
+      });
+    }
+    if (primary === "local-model" && !engineStatus.localModel.downloaded) {
+      return t("popup.engineFirstUse");
+    }
+    return t("popup.engineStatus", { engine: label });
+  })();
 
   const personaText = settings.personaBio.trim()
     ? t("popup.personaPill", { bio: settings.personaBio.trim() })
@@ -277,45 +292,15 @@ export default function PopupSettings() {
           >
             ⚙
           </button>
-          <button
-            type="button"
-            aria-expanded={helpOpen}
-            aria-controls="tc-popup-help"
-            onClick={() => setHelpOpen((open) => !open)}
-            title={t("popup.help")}
-            aria-label={t("popup.help")}
-            className={`grid h-6 w-6 place-items-center rounded-lg border text-[11px] font-semibold transition ${
-              helpOpen
-                ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
-                : "border-black/[0.07] bg-white/70 text-slate-500 hover:bg-white hover:text-slate-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:bg-white/[0.08] dark:hover:text-slate-100"
-            }`}
-          >
-            ?
-          </button>
         </div>
       </header>
 
-      <main
-        ref={mainRef}
-        className="tc-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-4"
-      >
-        {helpOpen ? (
-          <div id="tc-popup-help">
-            <QuickStartCard
-              collapsed={false}
-              onCollapse={() => setHelpOpen(false)}
-              onOpenUrl={(url) => {
-                void browser.tabs.create({ url });
-              }}
-            />
-          </div>
-        ) : null}
-
+      <main ref={mainRef} className="min-h-0 flex-1 space-y-2.5 overflow-hidden px-4 pb-4">
         <section className="divide-y divide-black/[0.06] rounded-xl border border-black/[0.06] bg-white shadow-[0_18px_40px_-32px_rgba(15,23,42,0.45)] dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-white/[0.035] dark:shadow-none">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-200">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-              <span className="truncate">{readyLabel}</span>
+              <span className="truncate">{engineText}</span>
             </span>
             <button
               type="button"
@@ -323,10 +308,14 @@ export default function PopupSettings() {
                 void openSettingsSection("engines");
               }}
               title={t("popup.openEngineSettings")}
-              className="max-w-[145px] shrink-0 truncate rounded-full border border-emerald-500/20 bg-emerald-50 px-2 py-0.5 text-[9.5px] font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/15"
+              className="max-w-[120px] shrink-0 truncate rounded-full border border-emerald-500/20 bg-emerald-50 px-2 py-0.5 text-[9.5px] font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/15"
             >
-              {enginePill}
+              {t("popup.openEngineSettings")}
             </button>
+          </div>
+
+          <div className="px-3 py-1.5 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300">
+            {t("popup.shortcutHint", { shortcut: shortcutLabel })}
           </div>
 
           <div className="flex items-center justify-between gap-2 px-3 py-1.5">
@@ -401,7 +390,6 @@ export default function PopupSettings() {
         <QuickTranscreateCard
           settings={settings}
           platform={quickPlatform}
-          targetLabel={targetLabel}
           onPlatformChange={choosePlatform}
           onOpenSettings={() => {
             void openSettingsSection("engines");
@@ -424,7 +412,7 @@ export default function PopupSettings() {
           </div>
         ) : null}
 
-        <footer className="flex items-center justify-between px-0.5 text-[9px] text-slate-500 dark:text-slate-500">
+        <footer className="flex items-center justify-between px-0.5 text-[9px] text-slate-500">
           <span>
             {t("popup.footerDrawer")}{" "}
             <kbd className="rounded border border-black/10 bg-white px-1 py-0.5 font-sans text-[8.5px] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">

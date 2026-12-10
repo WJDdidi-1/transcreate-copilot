@@ -2,20 +2,19 @@ import {
   languageEnglishName,
   resolveNativeLanguage,
   type PlatformId,
-  type TranscreateResponse,
+  type RewriteResponse,
 } from "@transcreate/core";
 import { useEffect, useRef, useState } from "react";
-import { browser } from "wxt/browser";
 import { copyText } from "../lib/clipboard";
 import type { DirectEngineId } from "../lib/engine-contract";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
 import { describeError, sendBackground } from "../lib/messaging";
 import type { ExtensionSettings } from "../lib/settings";
+import { resolveTargetLanguage } from "../lib/target-language";
 
 interface QuickTranscreateCardProps {
   settings: ExtensionSettings;
   platform: PlatformId;
-  targetLabel: string;
   onPlatformChange: (platform: PlatformId) => void;
   onOpenSettings: () => void;
 }
@@ -26,18 +25,22 @@ const PLATFORMS: { id: PlatformId; label: string }[] = [
   { id: "producthunt", label: "Product Hunt" },
 ];
 
-const ENGINE_I18N: Record<DirectEngineId, "browserAi" | "ollama" | "custom"> = {
-  "browser-ai": "browserAi",
-  ollama: "ollama",
+const ENGINE_I18N: Record<DirectEngineId, "custom" | "ollama" | "browserAi" | "localModel"> = {
   custom: "custom",
+  ollama: "ollama",
+  "browser-ai": "browserAi",
+  "local-model": "localModel",
 };
 
 type Notice = { kind: "success" | "error"; message: string } | null;
 
+/**
+ * The popup's quick test box. Results stay inline: the same background engine
+ * router runs, but no tab is ever opened and no prompt is copied anywhere.
+ */
 export function QuickTranscreateCard({
   settings,
   platform,
-  targetLabel,
   onPlatformChange,
   onOpenSettings,
 }: QuickTranscreateCardProps) {
@@ -45,21 +48,17 @@ export function QuickTranscreateCard({
 
   const [draft, setDraft] = useState("");
   const [generating, setGenerating] = useState(false);
-  const [result, setResult] = useState<TranscreateResponse | null>(null);
+  const [result, setResult] = useState<RewriteResponse | null>(null);
   const [engine, setEngine] = useState<DirectEngineId | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const copyTimer = useRef<number | null>(null);
-  const openTimer = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimer.current !== null) {
         window.clearTimeout(copyTimer.current);
-      }
-      if (openTimer.current !== null) {
-        window.clearTimeout(openTimer.current);
       }
     };
   }, []);
@@ -90,13 +89,15 @@ export function QuickTranscreateCard({
     setCopiedKey(null);
 
     const nativeLang = resolveNativeLanguage(settings.nativeLang, systemLanguageTag());
+    const target = resolveTargetLanguage({ override: settings.targetLang, platformId: platform });
     const response = await sendBackground({
-      type: "llm:transcreate",
+      type: "llm:rewrite",
       input: {
         sourceText,
         sourceLang: languageEnglishName(nativeLang),
         targetPlatform: platform,
         tone: settings.defaultTone,
+        targetLang: target.name,
         personaBio: settings.personaBio || undefined,
       },
     });
@@ -107,27 +108,13 @@ export function QuickTranscreateCard({
       setNotice({ kind: "error", message: describeError(response.error) });
       return;
     }
-
-    if (response.data.kind === "result") {
-      setResult(response.data.data);
-      setEngine(response.data.engine);
+    if (response.data.kind === "error") {
+      setNotice({ kind: "error", message: response.data.reason });
       return;
     }
 
-    // No direct engine was reachable: the router assembled the super prompt.
-    // Copy it first, show the feedback, then open the configured web AI.
-    const { bridge } = response.data;
-    const copied = await copyText(bridge.prompt);
-    setNotice({
-      kind: "success",
-      message: copied
-        ? t("popup.quick.bridgeNotice", { target: bridge.targetLabel })
-        : t("popup.quick.bridgeClipboard", { target: bridge.targetLabel }),
-    });
-
-    openTimer.current = window.setTimeout(() => {
-      void browser.tabs.create({ url: bridge.url });
-    }, copied ? 700 : 1_100);
+    setResult(response.data.data);
+    setEngine(response.data.engine);
   }
 
   return (
@@ -189,7 +176,9 @@ export function QuickTranscreateCard({
         ) : null}
         {generating
           ? t("popup.quick.generating")
-          : t("popup.quick.generate", { target: targetLabel })}
+          : t("popup.quick.generate", {
+              platform: PLATFORMS.find((item) => item.id === platform)?.label ?? platform,
+            })}
       </button>
 
       {notice ? (
@@ -215,7 +204,7 @@ export function QuickTranscreateCard({
       ) : null}
 
       {result ? (
-        <div className="tc-scroll mt-2 max-h-[156px] space-y-1.5 overflow-y-auto">
+        <div className="tc-scroll mt-2 max-h-[132px] space-y-1.5 overflow-y-auto">
           <div className="flex items-center justify-between">
             <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
               {t("popup.quick.result")}
@@ -249,12 +238,6 @@ export function QuickTranscreateCard({
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-800 dark:text-slate-100">
                   {variant.text}
-                </p>
-                <p
-                  title={variant.whyItWorks}
-                  className="mt-1 truncate text-[9px] leading-relaxed text-slate-500 dark:text-slate-400"
-                >
-                  {variant.whyItWorks}
                 </p>
               </article>
             );

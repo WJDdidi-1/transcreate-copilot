@@ -6,6 +6,13 @@ import {
   type TranscreateResponse,
 } from "../prompts/transcreate.js";
 import {
+  buildRewritePrompts,
+  rewriteInputSchema,
+  rewriteResponseSchema,
+  type RewriteInput,
+  type RewriteResponse,
+} from "../prompts/rewrite.js";
+import {
   buildVibeCheckPrompts,
   vibeCheckInputSchema,
   vibeCheckResponseSchema,
@@ -397,6 +404,45 @@ export async function callTranscreate(
   }
 
   const parsed = parseModelJson(completion.data.content, transcreateResponseSchema);
+  if (!parsed.ok) {
+    return { ok: false, error: mapParseError(parsed.error) };
+  }
+
+  return { ok: true, data: parsed.data };
+}
+
+/** Rewrite a draft in place: three compact, field-ready variants. */
+export async function callRewrite(
+  config: LlmConfig,
+  input: RewriteInput,
+): Promise<LlmResult<RewriteResponse>> {
+  const parsedInput = rewriteInputSchema.safeParse(input);
+  if (!parsedInput.success) {
+    return {
+      ok: false,
+      error: {
+        kind: "invalid_input",
+        message: "Rewrite input is incomplete or invalid.",
+        details: formatZodIssues(parsedInput.error),
+      },
+    };
+  }
+
+  const prompts = buildRewritePrompts(parsedInput.data);
+  const completion = await requestChatCompletion(
+    config,
+    [
+      { role: "system", content: prompts.system },
+      { role: "user", content: prompts.user },
+    ],
+    { jsonMode: true, temperature: 0.8 },
+  );
+
+  if (!completion.ok) {
+    return completion;
+  }
+
+  const parsed = parseModelJson(completion.data.content, rewriteResponseSchema);
   if (!parsed.ok) {
     return { ok: false, error: mapParseError(parsed.error) };
   }

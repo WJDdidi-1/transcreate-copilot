@@ -7,6 +7,13 @@ import {
   type TranscreateResponse,
 } from "../prompts/transcreate.js";
 import {
+  buildRewritePrompts,
+  rewriteInputSchema,
+  rewriteResponseSchema,
+  type RewriteInput,
+  type RewriteResponse,
+} from "../prompts/rewrite.js";
+import {
   buildVibeCheckPrompts,
   vibeCheckInputSchema,
   vibeCheckResponseSchema,
@@ -297,6 +304,37 @@ export async function transcreateWithBrowserAi(
     api,
     buildTranscreatePrompts(parsed.data),
     transcreateResponseSchema,
+    options.timeoutMs ?? DEFAULT_BROWSER_AI_TIMEOUT_MS,
+  );
+}
+
+/** Run the in-place rewrite prompt fully on-device with Chrome's built-in AI. */
+export async function rewriteWithBrowserAi(
+  api: BrowserAiModelApi | undefined,
+  input: RewriteInput,
+  options: { timeoutMs?: number } = {},
+): Promise<BrowserAiResult<RewriteResponse>> {
+  if (!api) {
+    return {
+      ok: false,
+      code: "unavailable",
+      reason: statusMessage("unavailable"),
+    };
+  }
+
+  const parsed = rewriteInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "invalid_shape",
+      reason: "Rewrite input is incomplete or invalid.",
+    };
+  }
+
+  return runJsonPrompt(
+    api,
+    buildRewritePrompts(parsed.data),
+    rewriteResponseSchema,
     options.timeoutMs ?? DEFAULT_BROWSER_AI_TIMEOUT_MS,
   );
 }

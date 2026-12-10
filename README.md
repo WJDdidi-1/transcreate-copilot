@@ -7,9 +7,9 @@ turns a native-language draft into expression that sounds like it came from a lo
 a target community — and decodes foreign posts so you understand what they actually mean.
 
 Out of the box the Chrome extension needs **no API key, no account, and no TransCreate server**.
-It runs on Chrome's built-in AI when available, can use a local Ollama model, and otherwise
-assembles a complete super prompt you can copy into ChatGPT, Gemini, Claude, or DeepSeek. A custom
-OpenAI-compatible API key is still available as an advanced option.
+It rewrites drafts **in place** inside the composer — no tab jump, no copy/paste round trip. The
+silent engine router tries a custom OpenAI-compatible endpoint, local Ollama, Chrome's built-in AI,
+and finally an offline ONNX model that downloads once and then runs fully on your machine.
 
 English | [简体中文](./README_ZH.md)
 
@@ -32,7 +32,7 @@ English | [简体中文](./README_ZH.md)
 
 | Deliverable | Path | What it does |
 | --- | --- | --- |
-| Cross-cultural engine | `packages/core` (`@transcreate/core`) | Platform rule library, prompt pipeline, strict-JSON validation, zero-key super-prompt builder, Chrome built-in AI adapter, Ollama discovery, and a BYOK OpenAI-compatible client with structured fault tolerance. Pure TypeScript + zod + vitest, no Node-only imports, browser-bundleable. |
+| Cross-cultural engine | `packages/core` (`@transcreate/core`) | Platform rule library, transcreation + in-place rewrite prompts, strict-JSON validation, Chrome built-in AI adapter, Ollama discovery, and a BYOK OpenAI-compatible client with structured fault tolerance. Pure TypeScript + zod + vitest, no Node-only imports, browser-bundleable. |
 | Agent Skill | `packages/skill/transcreate-social` | A standard `SKILL.md` plus Reddit / X / Product Hunt / anti-AI references for OpenCode, Claude Code, or any Agent Skills host. |
 | Chrome extension | `apps/extension` | Manifest V3, WXT + React + Tailwind. In-page selection vibe check and a transcreation drawer on Reddit, X, and Product Hunt. |
 | Quota router | `packages/quota-router` (`@transcreate/quota-router`) | Quota-aware model scheduler: OpenCode Go builder, Antigravity Pro review gate, ZCode emergency pool, local static fallback. Snapshot state, append-only usage log, CLI, and `.orca/routing.json`. |
@@ -74,20 +74,21 @@ Fill `.env` from `.env.example` only for the platforms you actually use. `.env` 
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Chrome MV3 extension (apps/extension)                               │
 │                                                                     │
-│  Popup / Options ────── chrome.storage.local (mode + optional key)  │
+│  Popup / Options ────── chrome.storage.local (settings + optional key)  │
 │        │                                                            │
 │  Content script (Shadow DOM, only 4 sites)                          │
-│    ├─ selection marker ──► vibe check panel                         │
-│    └─ floating drawer ───► transcreation + copy / insert            │
+│    ├─ /tc, //, /tech … triggers ──► in-place rewrite                │
+│    ├─ Alt+T / micro icon ────────► in-place rewrite + result bar     │
+│    ├─ selection marker ──────────► vibe check panel                 │
+│    └─ floating drawer ───────────► transcreation + copy / insert    │
 │        │                                                            │
 │        └──── chrome.runtime messages ────► Background service worker│
-│                                              │ engine router         │
-│                                              ├─ 1. Chrome built-in AI│
-│                                              │    (LanguageModel)    │
+│                                              │ silent engine router  │
+│                                              ├─ 1. custom API (BYOK)│
 │                                              ├─ 2. Ollama /v1       │
-│                                              ├─ 3. custom API (BYOK)│
-│                                              └─ 4. super-prompt      │
-│                                                   bridge → web AI   │
+│                                              ├─ 3. Chrome built-in AI│
+│                                              └─ 4. offscreen ONNX   │
+│                                                   local model       │
 └─────────────────────────────────────────────────────────────────────┘
                               │ imports
                               ▼
@@ -96,8 +97,8 @@ Fill `.env` from `.env.example` only for the platforms you actually use. `.env` 
 │                                                                     │
 │  platforms/  reddit · x · producthunt · resolver · length limits     │
 │  prompts/    transcreate (3 variants + warnings + clichés)          │
+│              rewrite (3 field-ready variants, no analysis)          │
 │              vibeCheck (vibe + subtext + slang + reply angles)      │
-│              superPrompt (paste-ready zero-key brief + web-AI URLs) │
 │  client/     built-in AI · Ollama discovery · fetch + timeout        │
 │              zod validation · fence/prose-tolerant JSON extraction   │
 └─────────────────────────────────────────────────────────────────────┘
@@ -228,12 +229,14 @@ The unpacked extension is written to `apps/extension/.output/chrome-mv3`.
 4. That is it — the default **No API** mode needs no setup. Open the popup only if you want to
    switch engines or set your native language and persona.
 5. Visit Reddit, X, or Product Hunt:
-   - Select foreign text → click **Decode vibe**.
-   - Click the floating **TransCreate** button (or press `Alt+Shift+T`) → paste a draft → choose a
-     tone → generate three variants, cultural warnings, and blocked AI clichés.
-   - **Copy** or **Insert** a variant into the focused input/editor.
-   - If no on-device engine is available, the drawer shows **"No key needed — copy this prompt or
-     open web AI"** instead of an error. Copy the assembled prompt or open your chosen web AI.
+   - Focus any reply box and type a draft, then end it with `/tc ` (or `//`, `/casual`, `/tech`,
+     `/story`). The field is rewritten in place and a small bar offers the other variants, a tone
+     switch, and **Undo**.
+   - Or press `Alt+T` (`Option+T` on macOS) / click the tiny ✦ icon at the field's bottom-right.
+   - Select foreign text → click **Decode vibe** for the cultural read.
+   - Click the floating **TransCreate** button (or press `Alt+Shift+T`) for the full drawer with
+     three variants, cultural warnings, and blocked AI clichés.
+   - Every result stays on the page. Nothing opens ChatGPT, Gemini, Claude, or DeepSeek.
 
 For live development with HMR:
 
@@ -241,19 +244,20 @@ For live development with HMR:
 pnpm dev:extension
 ```
 
-### Three ways to generate (zero-key first)
+### Four silent engines (tried in this exact order)
 
-The engine router tries each option in order and **never dead-ends** on a missing key:
+The router runs in the background and **never opens a tab**. A failure at one level becomes a
+readable note and falls through to the next:
 
-| Mode | Setup | What happens |
-| --- | --- | --- |
-| **1. No API (default)** | None | Chrome built-in AI (`LanguageModel`) runs the same prompt fully on-device. If unavailable, the extension assembles a complete super prompt locally and copies/opens it in ChatGPT, Gemini, Claude, or DeepSeek. |
-| **2. Local Ollama** | Install Ollama, run `ollama serve`, pull a model, click **Detect models** | Lists installed models from Ollama's `/api/tags`, then runs transcreation through the local OpenAI-compatible `/v1/chat/completions` endpoint. No key, nothing leaves the machine. |
-| **3. Custom API key** | Base URL, key, model | Any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, a self-hosted gateway, ...). This is the advanced BYOK option. |
+| Priority | Engine | Setup | What happens |
+| --- | --- | --- | --- |
+| **1** | Custom API key | Base URL, key, model | Fastest. Any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, a self-hosted gateway). No UI popup, no navigation. |
+| **2** | Local Ollama | Install Ollama, run `ollama serve`, pull a model | Auto-detects `/api/tags` and calls the local OpenAI-compatible `/v1/chat/completions` endpoint. Nothing leaves the machine. |
+| **3** | Chrome built-in AI | A supported Chrome build and the on-device model | Runs `LanguageModel` fully on-device. Availability is shown in settings. |
+| **4** | Offline ONNX model | None; the first use downloads it once | `@huggingface/transformers` runs `onnx-community/Qwen2.5-1.5B-Instruct` in an **offscreen document** (WebGPU when available, WASM otherwise). Cached afterwards, so later rewrites are 100% offline. |
 
-Fallback order inside a request: **Chrome built-in AI → Ollama (when selected or already
-configured) → custom API (when a key is saved) → super-prompt bridge**. A failure in one engine is
-a readable note and a fallback, not an error wall.
+The result names the engine that produced it, both in the drawer and in the in-place bar. If all
+four fail, the field is left untouched and the bar shows an actionable message instead of a crash.
 
 #### Chrome built-in AI requirements
 
@@ -262,6 +266,28 @@ a readable note and a fallback, not an error wall.
   `Not available here`; if it is downloadable, open `chrome://components` and download the
   on-device model.
 - Generation runs in the background service worker, never in the page's main world.
+
+#### In-place rewrite engine
+
+Any `<textarea>`, `<input type="text|search">`, and `[contenteditable="true"]` field is supported.
+
+- **Text triggers:** end a draft with `/tc ` or `// ` for the current site's rules,
+  `/casual `/`/tech `/`/story ` for a tone, then press space or Enter. The token is stripped only
+  when the caret is at the end of the field; mid-text, escaped (`\/tc`), and URL-like (`https://`)
+  occurrences are ignored. Triggers are editable in **Settings → Shortcuts & triggers**.
+- **Keyboard shortcut:** `Alt+T` (`Option+T` on macOS) by default, matched inside the page (not
+  `chrome.commands`) so it works per field. Any `Alt/Ctrl/⌘ + key` combination can be configured;
+  invalid combos show a readable error.
+- **Micro trigger:** a tiny ✦ icon appears at the focused field's bottom-right and starts the same
+  rewrite.
+- **Result bar:** `✓ Localized (de-AI)`, variant 1/2/3 switch, tone switch, and **Undo**. Loading,
+  model-download progress, and errors all render in the bar; the page never navigates.
+- **Controlled editors:** replacement selects the field, uses `execCommand("insertText")`, falls
+  back to a simulated `ClipboardEvent("paste")` with a `DataTransfer`, and always dispatches
+  `beforeinput`/`input`/`change`. React, Draft.js, and Lexical update state, so send buttons enable.
+  Contenteditable undo restores the exact saved `innerHTML`.
+- **Output language:** auto matches the page language (`en` page → English, `ja` page → Japanese);
+  a fixed override is available in settings.
 
 #### Ollama setup
 
@@ -275,15 +301,21 @@ In settings choose **Local Ollama**, keep the default `http://localhost:11434/v1
 **Detect models**, and pick one. If Ollama is not running the UI shows a readable hint (`ollama
 serve`) instead of crashing.
 
-#### Web-AI bridge
+#### Local offline model
 
-The bridge is a local prompt builder in `@transcreate/core`. It includes platform culture, the
-anti-AI blacklist, tone guidance, length limits, layout rules, and the strict JSON contract. One
-click copies the full prompt; the chosen web AI opens in a new tab. ChatGPT receives the prompt in
-its `?q=` query when it fits; Gemini, Claude, and DeepSeek open their chat page and rely on the
-clipboard. The target is configurable in settings.
+The fourth engine is optional and lazy. `@huggingface/transformers` is imported only when the
+offscreen document actually runs a rewrite; the settings page can pre-download it. Model weights
+come from Hugging Face **once** (`onnx-community/Qwen2.5-1.5B-Instruct` by default, configurable),
+are stored in the browser cache, and are reused offline afterwards. The first rewrite streams
+download progress (percent and bytes) to the in-page bar.
 
-Chrome's built-in AI needs no key; the bridge needs no key; only **Custom API key** mode does.
+The ONNX Runtime WASM assets are copied from `node_modules` into `public/onnx` at build time by
+`apps/extension/scripts/copy-onnx-assets.mjs`, then loaded from the extension package via
+`env.backends.onnx.wasm.wasmPaths`. The extension CSP includes `wasm-unsafe-eval` for that page.
+If WebGPU or WASM initialization fails, the engine reports a clear "local model unavailable" status,
+the router keeps the field untouched, and the error is shown instead of crashing the rewrite.
+
+Only the custom API engine needs a key. Ollama, Chrome built-in AI, and the local model do not.
 
 ### Install the Agent Skill
 
@@ -348,44 +380,51 @@ Every call returns a discriminated result. Failures are classified as `config`, 
 `network`, `timeout`, `http`, `invalid_response`, `invalid_json`, or `invalid_shape`; callers never
 receive a raw `JSON.parse` exception.
 
-Build a zero-key super prompt with no configuration at all:
+Build a compact in-place rewrite with the same platform rules:
 
 ```ts
-import { buildTranscreateSuperPrompt, buildWebAiUrl } from "@transcreate/core";
+import { callRewrite, buildRewritePrompts } from "@transcreate/core";
 
-const { prompt } = buildTranscreateSuperPrompt({
+const input = {
   sourceText: "我们做了一款帮助独立开发者写 Reddit 帖子的工具。",
   sourceLang: "Simplified Chinese",
-  targetPlatform: "reddit",
-  tone: "casual",
-});
+  targetPlatform: "reddit" as const,
+  tone: "casual" as const,
+  targetLang: "English",
+};
 
-const { url, target, includedInQuery } = buildWebAiUrl(prompt, "chatgpt");
-console.log(target.label, includedInQuery, url);
+console.log(buildRewritePrompts(input).user);
+
+const result = await callRewrite(
+  { baseUrl: "https://api.openai.com/v1", apiKey: "sk-...", model: "gpt-4o-mini" },
+  input,
+);
 ```
 
-The same module exposes `buildVibeCheckSuperPrompt`, `checkBrowserAiAvailability`,
-`transcreateWithBrowserAi`, `listOllamaModels`, and `ollamaTagsUrl` for the other zero-key engines.
+The same module exposes `checkBrowserAiAvailability`, `rewriteWithBrowserAi`,
+`transcreateWithBrowserAi`, `listOllamaModels`, and `ollamaTagsUrl` for the other silent engines.
 
 ## Zero-key first, privacy, and permissions
 
-- **No key by default:** Chrome built-in AI and the copy/open web-AI bridge never require a key,
-  account, or network call from the extension. A custom API key is opt-in.
-- **Local first:** when Chrome built-in AI is unavailable, the router can use Ollama on
-  `localhost`. Only **Custom API key** mode sends data to a remote endpoint.
-- **Storage:** mode, model names, language, persona, and an optional key live in
-  `chrome.storage.local`. Content scripts only receive a public settings object (mode, language,
-  persona, `hasApiKey`) — never the key.
+- **No key by default:** Chrome built-in AI and the offline ONNX model never require a key,
+  account, or project server. A custom API key is opt-in.
+- **Local first:** after the optional custom endpoint, the router prefers Ollama on `localhost`,
+  then on-device Chrome AI, then the cached local model. Only these engines ever send a request to
+  a remote host, and only to the endpoint you configured.
+- **Storage:** model names, language, persona, shortcut, triggers, output language, and an optional
+  key live in `chrome.storage.local`. Content scripts only receive a public settings object (no
+  key) — never the key.
 - **Network:** every remote LLM request is made by the background service worker, so pages never
-  hit CORS and the key is not exposed to page scripts. Built-in AI runs on-device; Ollama requests
-  stay on localhost; the bridge itself makes no request.
+  hit CORS and the key is not exposed to page scripts. Built-in AI and the local model run
+  on-device; Ollama requests stay on localhost; the model download is the only Hugging Face call.
 - **`host_permissions`:** `https://*/*` is still required because a custom endpoint (or an HTTPS
   Ollama host) can be any user-supplied origin. `http://localhost/*` and `http://127.0.0.1/*` are
   required for the default local Ollama daemon. The extension only sends requests to the base URL
   the user saved. Content scripts are matched only on `reddit.com`, `x.com`, `twitter.com`, and
   `producthunt.com`; the extension does not read or modify other sites.
-- **Minimal API permissions:** `storage` and `activeTab` only. No `tabs`, no `webRequest`, no
-  clipboard permission (the UI uses the Clipboard API with a DOM fallback).
+- **Minimal API permissions:** `storage`, `activeTab`, and `offscreen` only. No `tabs`, no
+  `webRequest`, no clipboard permission (the in-place engine uses DOM events and a ClipboardEvent
+  fallback; copy actions use the Clipboard API with a DOM fallback).
 - **Privacy:** the full policy is [PRIVACY.md](./PRIVACY.md). Chrome Web Store listing copy and
   reviewer material live in [docs/store](./docs/store/README.md).
 
@@ -397,14 +436,15 @@ transcreate-copilot/
 │   └── extension/                  # WXT + React + Tailwind MV3 extension
 │       ├── entrypoints/            # background, content, popup, options
 │       ├── components/             # SettingsPage, ContentApp
-│       ├── lib/                    # settings, messaging, clipboard, insert
+│       ├── entrypoints/offscreen/  # local ONNX model host (lazy)
+│       ├── lib/                    # settings, triggers, shortcut, insert, inline controller
 │       └── wxt.config.ts
 ├── packages/
 │   ├── core/                       # @transcreate/core
 │   │   ├── src/platforms/          # reddit, x, producthunt, registry/resolver, limits
-│   │   ├── src/prompts/            # transcreate, vibeCheck, superPrompt
+│   │   ├── src/prompts/            # transcreate, rewrite, vibeCheck
 │   │   ├── src/client/             # json, LLM, Ollama, Chrome built-in AI
-│   │   └── tests/                  # 78 Vitest tests
+│   │   └── tests/                  # 101 Vitest tests
 │   └── skill/
 │       ├── transcreate-social/     # SKILL.md + references/
 │       └── README.md
@@ -420,7 +460,7 @@ transcreate-copilot/
 | Command | Purpose |
 | --- | --- |
 | `pnpm -r typecheck` | Strict TypeScript across all packages and the extension. |
-| `pnpm -r test` | Vitest suite for the core engine (platforms, prompts, super prompt, JSON, LLM, Ollama, built-in AI). |
+| `pnpm -r test` | Vitest suites for the core engine (platforms, prompts, rewrite, JSON, LLM, Ollama, built-in AI) and the extension's trigger/shortcut/router/undo logic. |
 | `pnpm -r build` | Build core (`dist`) and extension (`.output/chrome-mv3`). |
 | `pnpm --filter @transcreate/core test` | Run only the engine tests. |
 | `pnpm dev:extension` | WXT dev server with HMR. |
@@ -436,12 +476,12 @@ CI runs exactly `pnpm -r typecheck && pnpm -r test && pnpm -r build` on push and
   do not.
 - **The JSON contract is enforced twice.** The prompt demands a strict shape, and zod validates
   the parsed response. Fenced JSON, leading prose, and trailing commentary are tolerated.
-- **The engine router never dead-ends.** Built-in AI, Ollama, and the custom client all return the
-  same validated shape. If every direct engine is unavailable, the router builds a super prompt
-  from the exact same rules instead of showing a key error.
-- **The bridge is pure.** `buildTranscreateSuperPrompt` / `buildVibeCheckSuperPrompt` read no
-  storage, key, or network. That makes the universal fallback unit-testable and independent of
-  Chrome APIs.
+- **The router is a fixed priority list.** Custom key → Ollama → built-in AI → local model. The
+  pure `routeSilently` core is unit-tested for order, unavailable engines, thrown failures, and
+  fall-through; the background only supplies the engine implementations.
+- **Field replacement is framework-first.** `execCommand("insertText")` preserves React/Draft
+  state; the paste event and native value setter are fallbacks, not the primary path. Undo keeps a
+  value+selection snapshot for inputs and an exact `innerHTML` snapshot for rich editors.
 - **The shadow root is non-negotiable.** Reddit and X have aggressive global CSS; the UI is
   mounted in a Shadow DOM with isolated events so the page cannot style or capture it.
 
@@ -451,9 +491,11 @@ CI runs exactly `pnpm -r typecheck && pnpm -r test && pnpm -r build` on push and
 - **Chrome built-in AI is version- and device-dependent.** It requires a supported Chrome build
   with the `LanguageModel` API and a downloaded on-device model. Availability and download state
   are shown in settings; unavailable means an automatic fallback, not an error.
-- **Web-AI URL length limits.** ChatGPT receives the prompt in `?q=` only when the encoded URL is
-  under the bridge's conservative limit. Longer prompts still open the chat page and are copied to
-  the clipboard; Gemini, Claude, and DeepSeek always rely on the clipboard paste.
+- **The local model is a one-time download.** The first local rewrite fetches roughly 1 GB of
+  quantized weights from Hugging Face. On a slow connection it can outlast the MV3 service-worker
+  message window; the progress bar reports what it can and the settings page can pre-download the
+  model. Afterwards it is cached and offline. WebGPU is used when available; the WASM fallback is
+  slower, and a 1.5B model may return one variant instead of three.
 - **Ollama must be running.** The extension auto-scans `http://localhost:11434/v1` and lists
   models, but it cannot start the daemon. A remote Ollama over plain `http://` needs a matching
   host permission (HTTPS remote hosts work with the existing `https://*/*`).
@@ -461,8 +503,10 @@ CI runs exactly `pnpm -r typecheck && pnpm -r test && pnpm -r build` on push and
   more often. The router falls back, and the UI keeps a readable note and a retry button.
 - Platform rules are broad defaults, not a live mirror of every subreddit's rules. Always read the
   specific community's sidebar; the prompt asks the model to respect the subreddit when given one.
-- Insertion is best-effort on rich editors (X's composer, contenteditable fields); when no editable
-  field is focused, the variant is copied instead.
+- In-place replacement is best-effort on heavily customized editors. It dispatches the events
+  React, Draft.js, and Lexical listen for, but a site that blocks synthetic text insertion may
+  still require a manual paste; the drawer's copy action remains available.
+- Chrome only: the offscreen document and `wasm-unsafe-eval` CSP are MV3 Chrome features.
 - The tool sharpens expression and flags cultural risk; it does not fact-check claims or verify
   that the user's product actually works.
 

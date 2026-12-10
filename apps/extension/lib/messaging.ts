@@ -2,6 +2,8 @@ import type {
   ConnectionTestResult,
   LlmErrorKind,
   OllamaModel,
+  RewriteInput,
+  RewriteResponse,
   TranscreateInput,
   TranscreateResponse,
   VibeCheckInput,
@@ -9,10 +11,11 @@ import type {
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
 import type {
-  BridgePayload,
   BrowserAiDownloadState,
   EngineStatus,
   GenerateOutcome,
+  LocalModelProgress,
+  LocalModelStatus,
 } from "./engine-contract";
 import type { ExtensionSettings, PublicSettings } from "./settings";
 
@@ -47,12 +50,14 @@ export type BackgroundRequest =
   | { type: "llm:test"; config?: LlmTestConfig }
   | { type: "llm:transcreate"; input: TranscreateInput }
   | { type: "llm:vibe"; input: VibeCheckInput }
-  | { type: "bridge:transcreate"; input: TranscreateInput }
-  | { type: "bridge:vibe"; input: VibeCheckInput }
+  | { type: "llm:rewrite"; input: RewriteInput }
+  | { type: "rewrite:inline"; input: RewriteInput }
   | { type: "ollama:models"; baseUrl?: string }
   | { type: "engines:status" }
   | { type: "browserai:download" }
   | { type: "browserai:download-status" }
+  | { type: "localmodel:status" }
+  | { type: "localmodel:download" }
   | { type: "ui:open-settings" };
 
 export interface BackgroundDataMap {
@@ -62,18 +67,26 @@ export interface BackgroundDataMap {
   "llm:test": ConnectionTestResult;
   "llm:transcreate": GenerateOutcome<TranscreateResponse>;
   "llm:vibe": GenerateOutcome<VibeCheckResponse>;
-  "bridge:transcreate": BridgePayload;
-  "bridge:vibe": BridgePayload;
+  "llm:rewrite": GenerateOutcome<RewriteResponse>;
+  "rewrite:inline": GenerateOutcome<RewriteResponse>;
   "ollama:models": OllamaModelsData;
   "engines:status": EngineStatus;
   "browserai:download": BrowserAiDownloadState;
   "browserai:download-status": BrowserAiDownloadState;
+  "localmodel:status": LocalModelStatus;
+  "localmodel:download": LocalModelStatus;
   "ui:open-settings": null;
 }
 
 export type BackgroundMessage =
   | { type: "transcreate:toggle-drawer" }
   | { type: "transcreate:open-drawer" };
+
+/** Background → content progress for the first local-model download. */
+export interface InlineProgressMessage {
+  type: "inline:progress";
+  progress: LocalModelProgress;
+}
 
 function unknownError(message: string): BackgroundResponse<never> {
   return {

@@ -64,31 +64,12 @@ export type {
 } from "./prompts/vibeCheck.js";
 
 export {
-  buildTranscreateSuperPrompt,
-  buildVibeCheckSuperPrompt,
-  buildWebAiUrl,
-  DEFAULT_WEB_AI_TARGET,
-  getWebAiTarget,
-  isWebAiTargetId,
-  MAX_WEB_AI_QUERY_LENGTH,
-  WEB_AI_TARGETS,
-} from "./prompts/superPrompt.js";
-export type {
-  SuperPrompt,
-  SuperPromptKind,
-  WebAiTarget,
-  WebAiTargetId,
-  WebAiUrl,
-} from "./prompts/superPrompt.js";
-
-export {
-  buildCustomWebAiUrl,
-  CUSTOM_WEB_AI_PLACEHOLDER,
-  customWebAiLabel,
-  MAX_CUSTOM_WEB_AI_QUERY_LENGTH,
-  normalizeCustomWebAiUrl,
-} from "./webai/custom.js";
-export type { CustomWebAiUrlResult } from "./webai/custom.js";
+  buildRewritePrompts,
+  rewriteInputSchema,
+  rewriteResponseSchema,
+  rewriteVariantSchema,
+} from "./prompts/rewrite.js";
+export type { RewriteInput, RewriteResponse, RewriteVariant } from "./prompts/rewrite.js";
 
 export {
   DEFAULT_LANGUAGE,
@@ -130,6 +111,7 @@ export { extractJson, parseModelJson } from "./client/json.js";
 export type { JsonExtractionResult, ModelJsonError, ModelJsonResult } from "./client/json.js";
 
 export {
+  callRewrite,
   callTranscreate,
   callVibeCheck,
   chatCompletionsUrl,
@@ -160,6 +142,7 @@ export {
   checkBrowserAiAvailability,
   DEFAULT_BROWSER_AI_TIMEOUT_MS,
   getBrowserAiModel,
+  rewriteWithBrowserAi,
   transcreateWithBrowserAi,
   vibeCheckWithBrowserAi,
 } from "./client/browserAi.js";

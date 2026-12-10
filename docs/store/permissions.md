@@ -6,25 +6,26 @@ features that are not listed here.
 
 ## Single purpose
 
-TransCreate Copilot helps a user rewrite a draft into community-native writing for Reddit, X, or
-Product Hunt and decode the tone of selected foreign-language posts, using an AI engine the user
-chooses.
+TransCreate Copilot helps a user rewrite a draft into natural, community-native writing for Reddit,
+X, or Product Hunt — in place, without leaving the page — and decodes the tone of selected
+foreign-language posts. Generation runs through silent background engines: a user-supplied
+OpenAI-compatible endpoint, local Ollama, Chrome's built-in AI, or an offline ONNX model. The
+extension never opens a web-AI chat tab.
 
 ## Permission justifications
 
 ### `storage`
 
-**Why:** Saves the user's extension settings — engine mode, native language, persona bio, the
-selected web AI, the custom API base URL/model/optional key, and the local Ollama base URL/model —
-in `chrome.storage.local`.
+**Why:** Saves the user's extension settings — saved API profiles (base URL/model/optional key),
+the local Ollama base URL/model, the offline model id, UI/native/output languages, persona bio, the
+in-place shortcut, and text triggers — in `chrome.storage.local`.
 
 **Why it is minimal:** The extension has no account, no project server, and no cloud sync. This is
 local key/value storage only. Content scripts receive a redacted public settings object
 (`hasApiKey`), never the key itself.
 
 **What breaks without it:** The extension cannot remember any choice between popup, options page,
-and in-page drawer. Every generation would fall back to defaults, and a user's optional BYOK
-configuration could not be persisted.
+and in-page rewrite bar. A user's optional BYOK configuration could not be persisted.
 
 ### `activeTab`
 
@@ -40,6 +41,20 @@ history; it only asks Chrome for the active tab ID so it can send the toggle mes
 the same behavior would require requesting the broader `tabs` permission, which the extension
 deliberately avoids.
 
+### `offscreen`
+
+**Why:** The fourth generation engine runs an ONNX model with `@huggingface/transformers`. A
+Manifest V3 service worker has no DOM, no WebGPU adapter, and no WASM execution context, so the
+model must run in a hidden extension document. The offscreen document is created lazily on the
+first local rewrite or model download.
+
+**Why it is minimal:** The permission exposes no page data. The document runs only extension code
+and communicates with the background worker over `chrome.runtime` messages. It is never injected
+into a web page.
+
+**What breaks without it:** The offline model fallback disappears. The other three engines
+(custom API, Ollama, Chrome built-in AI) continue to work.
+
 ### `https://*/*` host permission
 
 **Why:** A custom OpenAI-compatible endpoint, or an HTTPS Ollama host, can live on any domain the
@@ -54,8 +69,21 @@ per-endpoint browser prompt and a more complex failure path without reducing the
 user can intentionally choose.
 
 **What breaks without it:** All HTTPS BYOK endpoints and HTTPS Ollama hosts fail with a permission
-error. Local Ollama over plain HTTP would still work, but the “Custom API” mode and remote Ollama
-would not.
+error.
+
+### Model CDN hosts
+
+`https://huggingface.co/*`, `https://cdn-lfs.huggingface.co/*`, and
+`https://cdn-lfs-us-1.huggingface.co/*` are listed because the local model downloads its ONNX
+weights and tokenizer/config files from Hugging Face the first time it runs. The files are cached
+by the browser afterwards and later rewrites make no request.
+
+They are technically subsets of the existing `https://*/*` grant, but they are listed explicitly so
+reviewers and users can see the model-download intent without reading the code. Chrome de-duplicates
+overlapping host permissions at runtime.
+
+**What breaks without them:** The one-time local-model download fails; the other three engines are
+unaffected.
 
 ### `http://localhost/*` host permission
 
@@ -81,71 +109,41 @@ user's own Ollama server.
 **What breaks without it:** Ollama configured at `http://127.0.0.1:11434` cannot be reached, even
 though it is the same local daemon.
 
-### Content-script match: `*://*.reddit.com/*`
+### Content-script match: `*://*.reddit.com/*`, `*://*.x.com/*`, `*://*.twitter.com/*`, `*://*.producthunt.com/*`
 
-**Why:** Reddit is one of the three communities the product supports. The content script adds the
-selection “Read the vibe” action and the transcreation drawer to Reddit pages.
+**Why:** These are the three communities the product supports (X has both the `x.com` and legacy
+`twitter.com` hostnames). The content script provides the in-place trigger/shortcut engine, the
+selection “Read the vibe” action, and the transcreation drawer.
 
-**Why it is minimal:** The match is scoped to Reddit hosts and its subdomains. The script uses the
-page only to read the text the user selects, place its own Shadow DOM UI, and insert or copy a
-result on request. It does not run on other sites.
+**Why it is minimal:** The match is scoped to those hosts and their subdomains. The script reads the
+focused field or selected text only to perform a user-triggered action, places its own Shadow DOM
+UI, and inserts or copies a result on request. It does not run on other sites.
 
-**What breaks without it:** No in-page UI or vibe check on Reddit.
+**What breaks without it:** No in-page rewriting, vibe check, or drawer on those communities.
 
-### Content-script match: `*://*.x.com/*`
+### Extension CSP: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`
 
-**Why:** X is a supported community; the in-page drawer and vibe check are available on X posts and
-composers.
+**Why:** `onnxruntime-web` compiles and instantiates WebAssembly inside the extension's own
+offscreen page. Manifest V3's default extension CSP blocks `WebAssembly.instantiate` without
+`wasm-unsafe-eval`.
 
-**Why it is minimal:** Scoped to X hosts and subdomains only.
+**Why it is minimal:** The directive applies only to extension pages (`extension_pages`). It does
+not allow remote scripts, `eval` of strings, or weaker CSP on supported websites. All WASM files
+ship inside the package.
 
-**What breaks without it:** No in-page UI or vibe check on X.
+**What breaks without it:** The local ONNX model cannot initialize; the first three engines still
+work.
 
-### Content-script match: `*://*.twitter.com/*`
+### `web_accessible_resources`
 
-**Why:** `twitter.com` still redirects to and is used alongside `x.com`. Supporting both hostnames
-keeps the extension working for users who follow older links.
-
-**Why it is minimal:** The same single X/Twitter content script, scoped to the legacy hostname.
-
-**What breaks without it:** The extension would not appear for users on `twitter.com` URLs.
-
-### Content-script match: `*://*.producthunt.com/*`
-
-**Why:** Product Hunt is the third supported community and has its own maker-voice rules.
-
-**Why it is minimal:** Scoped to Product Hunt hosts and subdomains only.
-
-**What breaks without it:** No in-page UI or vibe check on Product Hunt.
-
-### `web_accessible_resources` CSS
-
-**Current package: none declared.** The current build does not expose any file to web pages. The
+**Current package: none declared.** The extension does not expose any file to web pages. The
 Tailwind/global stylesheet is bundled into the content script and injected as an inline `<style>`
-inside the extension's Shadow DOM, so the host page cannot read it and no
-`web_accessible_resources` entry is needed.
+inside the extension's Shadow DOM, so the host page cannot read it. The ONNX WASM assets are loaded
+only by the extension's own offscreen page, not by pages.
 
 **Why it is minimal:** Exposing files through `web_accessible_resources` makes them fetchable by any
 page that knows the extension ID, which increases the fingerprinting surface. Omitting the entry is
 the more private choice.
-
-**What breaks without it:** Nothing in the current package. If a future build emits a separate
-content-script CSS file loaded with a `<link>` from the extension origin, that file would need an
-entry such as:
-
-```json
-{
-  "resources": ["content-scripts/content.css"],
-  "matches": [
-    "*://*.reddit.com/*",
-    "*://*.x.com/*",
-    "*://*.twitter.com/*",
-    "*://*.producthunt.com/*"
-  ]
-}
-```
-
-Without that future entry, the in-page UI would render unstyled. It is intentionally absent today.
 
 ### Permissions deliberately not requested
 
@@ -155,18 +153,21 @@ access. The extension does not need them for its single purpose.
 
 ## Remote code statement
 
-**No remote code is used.** All JavaScript, CSS, icons, and other assets ship inside the extension
-package. The extension does not load scripts, modules, WebAssembly, or stylesheets from a remote
-server, does not use `eval` or `new Function`, and does not inject remote `<script>` tags. AI model
-output is treated as data (parsed JSON or displayed text), never executed as code. Network requests
-to an AI endpoint carry prompts and return model output; they do not fetch executable code.
+**No remote code is used.** All JavaScript, CSS, icons, ONNX Runtime WASM, and other executable
+assets ship inside the extension package. The extension does not load scripts, modules, or
+stylesheets from a remote server, does not use `eval` or `new Function`, and does not inject remote
+`<script>` tags.
+
+The local model is different from code: Hugging Face serves **model weights and configuration data**
+(ONNX tensors, tokenizer JSON) that the bundled runtime reads as data. Those files are not scripts
+and are never executed as JavaScript. They are requested once, cached by the browser, and reused
+offline. AI model output is treated as data (parsed JSON or displayed text), never executed.
 
 ## Data-use disclosure mapping
 
-The project operates no server and receives no user data. The extension does transmit user-selected
-text to an AI service **only when the user explicitly triggers an action**, and only to the service
-the user chose. Use this table when completing the Chrome Web Store “Data usage” form and reviewer
-notes.
+The project operates no server and receives no user data. The extension transmits user text to an
+AI service **only when the user explicitly triggers a rewrite, vibe check, generation, or connection
+test**, and only to the engine that handles that request.
 
 | Chrome Web Store category | Collected by the developer? | What actually happens |
 | --- | --- | --- |
@@ -174,22 +175,24 @@ notes.
 | Health information | No | Not requested, collected, or inferred. |
 | Financial and payment information | No | No payments, card data, or financial records. The extension is free and open source. |
 | Authentication information | No | An optional API key is stored locally in `chrome.storage.local` and sent only to the endpoint the user configured. The developer never receives it. |
-| Personal communications | No | A draft or selected post can contain personal communications. It is transmitted only on an explicit action to the user's chosen AI service; the developer receives and retains nothing. |
+| Personal communications | No | A draft or selected post can contain personal communications. It is transmitted only on an explicit action to the user's chosen engine; the developer receives and retains nothing. |
 | Location | No | No geolocation or IP-based location is requested or stored. |
 | Web history | No | No browsing history, tab list, or visited-URL log is read or transmitted. Content scripts run only on the four declared site matches. |
-| User activity | No | No clicks, keystrokes, mouse movements, or analytics events are recorded. |
-| Website content | No developer collection | The user-selected text is sent to the chosen AI service only after an explicit action (vibe check, generation, bridge, or connection test). The developer does not receive, log, or retain it. |
+| User activity | No | No clicks, keystrokes, mouse movements, or analytics events are recorded. Trigger tokens and shortcuts are matched in page memory and are not logged. |
+| Website content | No developer collection | The focused draft or selected text is processed only after an explicit action (trigger, shortcut, micro icon, vibe check, generation, or connection test). The developer does not receive, log, or retain it. |
 
 ### Transmission summary
 
-- **Trigger:** explicit user action only.
-- **Content:** user-selected or user-typed text, plus the settings needed for the request (target
-  platform, native language, tone, optional persona/context).
-- **Recipients:** Chrome's on-device AI (no network), the user's local Ollama server, the user's
-  configured OpenAI-compatible endpoint, or the third-party web AI the user opens and pastes into.
+- **Trigger:** explicit user action only (trigger token + space/Enter, in-page shortcut, micro icon,
+  Read the vibe, Generate, Test connection).
+- **Content:** the focused draft or selected text, plus settings needed for the request (target
+  platform, source/target language, tone, optional persona/context).
+- **Recipients:** the user's configured OpenAI-compatible endpoint, the user's local Ollama server,
+  Chrome's on-device AI, or the local ONNX model. The only non-AI network request is the one-time
+  model download from Hugging Face.
 - **Developer receipt:** none.
-- **Extension retention:** none; generated results stay in page memory until the page is closed or
-  reloaded, and settings stay in local extension storage until cleared or uninstalled.
+- **Extension retention:** none. Generated results live in page memory; settings stay in
+  `chrome.storage.local` until cleared; model weights live in the browser's HTTP cache.
 - **Sale or sharing:** none.
 - **Use for creditworthiness or lending:** none.
 
@@ -199,9 +202,12 @@ notes.
 | --- | --- |
 | Settings and optional key are local only | `apps/extension/lib/settings.ts` (`chrome.storage.local`, `SETTINGS_STORAGE_KEY`) |
 | Content scripts only on four sites | `apps/extension/entrypoints/content.tsx` (`matches`) |
-| Engine order and fallback | `apps/extension/lib/engines.ts` |
-| Built-in AI on-device path | `packages/core/src/client/browserAi.ts` |
+| No tab jumps or web-AI bridge | `apps/extension/lib/inline-controller.ts`, `components/InlineOverlay.tsx` |
+| In-page replacement and events | `apps/extension/lib/insert.ts` |
+| Fixed engine order and fall-through | `apps/extension/lib/engine-router.ts`, `lib/engines.ts` |
+| Offscreen local model | `apps/extension/entrypoints/offscreen/main.ts`, `lib/offscreen.ts` |
+| ONNX WASM assets and CSP | `apps/extension/scripts/copy-onnx-assets.mjs`, `wxt.config.ts` |
+| Chrome built-in AI on-device path | `packages/core/src/client/browserAi.ts` |
 | Ollama localhost path | `packages/core/src/client/ollama.ts` |
 | Custom OpenAI-compatible path | `packages/core/src/client/llm.ts` |
-| Clipboard only on explicit action | `apps/extension/lib/clipboard.ts`, `components/ContentApp.tsx` |
 | Manifest permissions and icons | `apps/extension/wxt.config.ts`, built `manifest.json` |

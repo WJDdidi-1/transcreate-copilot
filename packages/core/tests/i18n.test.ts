@@ -58,7 +58,7 @@ describe("i18n dictionary completeness", () => {
   it("interpolates parameters and leaves literal unknown tokens intact", () => {
     expect(translate("en", "drawer.chars", { count: 42 })).toBe("42 chars");
     expect(translate("zh-CN", "drawer.chars", { count: 42 })).toBe("42 个字符");
-    expect(translate("en", "popup.customUrl")).toContain("{prompt}");
+    expect(translate("en", "inline.downloading")).toContain("{percent}");
     expect(translate("ja", "drawer.generate", {})).toBe("3つのバリアントを生成");
   });
 });

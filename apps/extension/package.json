@@ -6,12 +6,15 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "wxt",
-    "build": "wxt build",
-    "zip": "wxt zip",
-    "typecheck": "wxt prepare && tsc --noEmit"
+    "assets:onnx": "node scripts/copy-onnx-assets.mjs",
+    "dev": "pnpm assets:onnx && wxt",
+    "build": "pnpm assets:onnx && wxt build && node scripts/prune-build-assets.mjs",
+    "zip": "pnpm assets:onnx && wxt build && node scripts/prune-build-assets.mjs && wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@transcreate/core": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -23,6 +26,7 @@
     "@wxt-dev/module-react": "^1.2.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
     "wxt": "^0.21.5"
   }
 }
