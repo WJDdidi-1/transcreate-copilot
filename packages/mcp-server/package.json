@@ -1,0 +1,44 @@
+{
+  "name": "@transcreate/mcp-server",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Stdio MCP server for deterministic cross-cultural transcreation: audit social posts, fetch platform playbooks, decode thread vibe, and manage a creator persona. No external LLM API.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "transcreate-mcp": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "pnpm --filter @transcreate/core build && tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@transcreate/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

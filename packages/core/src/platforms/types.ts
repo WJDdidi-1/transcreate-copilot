@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-export const platformIdSchema = z.enum(["reddit", "x", "producthunt"]);
+export const platformIdSchema = z.enum([
+  "reddit",
+  "x",
+  "hackernews",
+  "producthunt",
+  "devto",
+]);
 
 export type PlatformId = z.infer<typeof platformIdSchema>;
 

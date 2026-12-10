@@ -63,6 +63,42 @@ export const platformLengthLimits: Record<PlatformId, readonly PlatformLengthLim
       rule: "Short paragraphs, no launch-speak headline stack, and no more than one link plus the product page.",
     },
   ],
+  hackernews: [
+    {
+      label: "Title",
+      rule: "80 characters maximum, plain and literal. Show HN titles use `Show HN: <name> – <what it does>` and no other prefix.",
+    },
+    {
+      label: "Body / first comment",
+      rule: "Keep the text under roughly 10,000 characters. Show HN needs a working link that opens without an account, plus why you built it and one known limit.",
+    },
+    {
+      label: "Formatting",
+      rule: "Plain text only. Short paragraphs separated by blank lines; no markdown headings, bold, emoji, or marketing bullets.",
+    },
+    {
+      label: "Links",
+      rule: "One primary link. Do not put a waitlist, signup wall, or tracking redirect between the reader and the thing you built.",
+    },
+  ],
+  devto: [
+    {
+      label: "Title",
+      rule: "About 128 characters, specific and searchable. No clickbait and no vague 'journey' framing.",
+    },
+    {
+      label: "Body",
+      rule: "600-2,000 words for a tutorial, shorter for a release note. Include a runnable code block and the error or output it produces.",
+    },
+    {
+      label: "Tags",
+      rule: "At most four tags that actually describe the post. No trending-tag stuffing.",
+    },
+    {
+      label: "Links and disclosure",
+      rule: "Put the product or affiliate link after the technique, disclose the relationship in plain language, and set the canonical URL when cross-posting.",
+    },
+  ],
 };
 
 export function getPlatformLengthLimits(id: PlatformId): readonly PlatformLengthLimit[] {

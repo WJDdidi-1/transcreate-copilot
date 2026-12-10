@@ -1,42 +1,57 @@
-# TransCreate Copilot v0.1.0
+# TransCreate Copilot v0.2.0 — strategic refocus
 
-First public tag. The zero-key Chrome extension, the platform rule library, and the agent skill are
-the user-facing surface. The repository also ships the quota-aware engineering layer used to build
-and review it.
+This release narrows the project to the part that was always the product: the deterministic
+cross-cultural rules, an Agent Skill that applies them, and a local MCP server that makes the rules
+callable by any host agent. The Chrome extension is archived.
 
-## Included
+## What changed
 
-- **Chrome MV3 extension** (`apps/extension`): in-page transcreation and vibe check on Reddit, X,
-  and Product Hunt. Works with no API key via Chrome built-in AI, local Ollama, or a copyable super
-  prompt.
-- **Core engine** (`@transcreate/core`): platform rules as data, prompt pipeline, strict JSON
-  validation, and browser-safe clients.
-- **Agent Skill** (`packages/skill/transcreate-social`): SKILL.md plus Reddit, X, Product Hunt,
-  anti-AI, and writing-voice references.
-- **Quota router** (`@transcreate/quota-router`): OpenCode Go builder, Antigravity Pro review gate,
-  ZCode weekly-protected emergency pool, local static fallback, append-only usage log.
-- **Growth agent** (`@transcreate/growth-agent`): launch campaign files and dry-run-first
-  X / Reddit / Dev.to / GitHub feedback connectors.
-- **Workflow** (`.orca/WORKFLOW.md`): zero-cost gate, quota-aware review, squash merge, and the
-  reviewer budget rules.
+- **New `@transcreate/mcp-server`.** A stdio MCP server built on the official
+  `@modelcontextprotocol/sdk`, with four tools:
+  `audit_social_post`, `get_platform_playbook`, `decode_thread_vibe`, and
+  `manage_creator_persona`. Zero external LLM API calls; all logic is local and deterministic.
+- **Expanded `@transcreate/core`.** Hacker News and Dev.to are now first-class platform rules
+  alongside Reddit, X, and Product Hunt. The shared anti-AI blacklist is still the floor that every
+  platform extends.
+- **Skill v2.** `SKILL.md` now enforces a mandatory generate → `audit_social_post` → fix → re-audit
+  loop, with new `references/hackernews-rules.md` and `references/devto-rules.md`, and audit-rule
+  mappings in the Reddit, X, and Product Hunt references.
+- **New README (English + Chinese).** Opens with a real Chinese draft → ordinary translation that
+  steps on landmines → native Reddit and Show HN versions, then gives copy-paste setup for Claude
+  Code, OpenCode, and Cursor.
+- **Installer.** `scripts/install-skill.sh` symlinks the skill into `~/.claude/skills` and
+  `~/.config/opencode/skills`, is idempotent, and backs up real directories instead of deleting
+  them.
+- **Archived extension.** `apps/extension` moved to `archive/extension` with history preserved.
+  It is removed from the pnpm workspace, so `@huggingface/transformers`, `onnxruntime-web`, WXT,
+  React, and Tailwind are no longer installed. `pnpm -r typecheck/test/build` no longer touch it.
 
-## Install the extension
-
-1. Download and unzip the release asset `transcreate-copilot-chrome-mv3.zip`.
-2. Open `chrome://extensions`, enable Developer mode.
-3. Choose "Load unpacked" and select the unzipped folder.
-
-## Verify
+## Install
 
 ```sh
 pnpm install
 pnpm -r typecheck && pnpm -r test && pnpm -r build
-pnpm quota:check
+./scripts/install-skill.sh
+claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
 ```
 
 ## Known limits
 
-- Three platforms, not every community.
-- Model output still needs a human read; the rule library is the reliable part.
-- Growth posting connectors are untested against live accounts and default to `DRY_RUN=true`.
-- No usage metrics are claimed because none have been collected.
+- The rule engine is opinionated and English-centric. A native speaker can still find phrasing the
+  linter misses.
+- `decode_thread_vibe` detects known slang and sarcasm markers; it does not understand arbitrary
+  context. The returned scaffold tells the host what to fill in.
+- The MCP server is not yet published to npm; run it from the built `dist/bin.js` in this
+  repository.
+- The archived extension is unsupported. Reviving it requires re-adding it to the workspace and
+  installing its old dependencies.
+
+## Verify
+
+```sh
+pnpm -r typecheck && pnpm -r test && pnpm -r build
+pnpm --filter @transcreate/mcp-server test
+```
+
+See `README.md` for tool contracts and the launch checklist. The previous v0.1.0 extension release
+is retained in `archive/extension` and `docs/store/` as historical material.

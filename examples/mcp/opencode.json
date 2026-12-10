@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "transcreate": {
+      "type": "local",
+      "command": ["node", "/absolute/path/to/transcreate-copilot/packages/mcp-server/dist/bin.js"],
+      "enabled": true
+    }
+  }
+}

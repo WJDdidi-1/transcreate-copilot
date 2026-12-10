@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "transcreate": {
+      "command": "node",
+      "args": ["/absolute/path/to/transcreate-copilot/packages/mcp-server/dist/bin.js"]
+    }
+  }
+}

@@ -49,3 +49,18 @@ work, and are you going to be here to answer questions?
 - Is pricing visible before someone asks?
 - Is one specific weakness disclosed in the first comment?
 - Do you have time to answer comments for the next eight hours?
+
+## MCP audit alignment
+
+Call `audit_social_post` with `platform: "producthunt"`. It enforces:
+
+| Audit rule | What it catches |
+| --- | --- |
+| `producthunt.vote-pod` | Vote pods, fake scarcity, launch-day pressure. |
+| `producthunt.ai-wrapper` | "AI-powered" as the only differentiator. |
+| `platform.upvote-ask` | Asking for upvotes or support votes. |
+| `platform.salesy-ratio` | Offer language that crowds out the maker story. |
+| `platform.emoji-density` | Emoji strings instead of a product claim. |
+| `ai-cliche` / `translationese.*` | Marketing residue and translated essay cadence. |
+
+Pass requires no critical issue and a score of at least 60; aim for 80+. Re-run after every fix.

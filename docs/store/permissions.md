@@ -1,3 +1,5 @@
+> **ARCHIVED:** this file describes the retired Chrome extension in `archive/extension`. It is historical material, not the active Skill/MCP server deliverable.
+
 # Permissions, single purpose, and data use
 
 This document is the review-ready answer sheet for the Chrome Web Store dashboard. It describes the

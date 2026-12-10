@@ -53,3 +53,18 @@ scroll, not for a document.
 - Is the strongest evidence in the first third?
 - Can any sentence be cut without losing information or voice?
 - Does the close invite a real reply rather than a vanity metric?
+
+## MCP audit alignment
+
+Call `audit_social_post` with `platform: "x"`. It enforces:
+
+| Audit rule | What it catches |
+| --- | --- |
+| `platform.hashtag-spam` / `x.hashtag-wall` | More than two hashtags, or three adjacent tags. |
+| `platform.engagement-bait` | "Comment YES", "follow for more", "agree?". |
+| `x.mass-tagging` | Tagging more than three accounts for reach. |
+| `x.link-in-hook` | A link in the first line that pulls readers out of the post. |
+| `platform.rocket-emoji` | Repeated rocket emoji and launch-bro signalling. |
+| `ai-cliche` / `translationese.*` | Marketing residue and translated essay cadence. |
+
+Pass requires no critical issue and a score of at least 60; aim for 80+. Re-run after every fix.

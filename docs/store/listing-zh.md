@@ -1,3 +1,5 @@
+> **ARCHIVED:** this file describes the retired Chrome extension in `archive/extension`. It is historical material, not the active Skill/MCP server deliverable.
+
 # Chrome 应用商店商品页 — 简体中文
 
 ## 商品名称

@@ -12,9 +12,15 @@ import {
 } from "../src";
 
 describe("platform registry", () => {
-  it("contains three schema-valid rules with distinct ids", () => {
+  it("contains five schema-valid rules with distinct ids", () => {
     expect(() => platformRuleListSchema.parse(platformRules)).not.toThrow();
-    expect(platformRules.map((rule) => rule.id).sort()).toEqual(["producthunt", "reddit", "x"]);
+    expect(platformRules.map((rule) => rule.id).sort()).toEqual([
+      "devto",
+      "hackernews",
+      "producthunt",
+      "reddit",
+      "x",
+    ]);
   });
 
   it("ships the required high-frequency AI clichés in every blacklist", () => {
@@ -62,6 +68,14 @@ describe("platform registry", () => {
     expect(resolvePlatform("https://blog.producthunt.com/post")?.id).toBe("producthunt");
   });
 
+  it("resolves Hacker News and Dev.to hosts", () => {
+    expect(resolvePlatform("https://news.ycombinator.com/item?id=1")?.id).toBe("hackernews");
+    expect(resolvePlatform("news.ycombinator.com/show")?.id).toBe("hackernews");
+    expect(resolvePlatform("https://hn.algolia.com/?q=transcreate")?.id).toBe("hackernews");
+    expect(resolvePlatform("https://dev.to/author/how-to-transcreate")?.id).toBe("devto");
+    expect(resolvePlatform("dev.to/t/launch")?.id).toBe("devto");
+  });
+
   it("returns undefined for unknown, malformed, or lookalike hosts", () => {
     expect(resolvePlatform("https://example.com")).toBeUndefined();
     expect(resolvePlatform("https://notreddit.com")).toBeUndefined();
@@ -90,6 +104,8 @@ describe("platform registry", () => {
     expect(getPlatformById("reddit").name).toBe("Reddit");
     expect(getPlatformById("x").hostPatterns).toContain("twitter.com");
     expect(getPlatformById("producthunt").hostPatterns).toContain("producthunt.com");
+    expect(getPlatformById("hackernews").hostPatterns).toContain("news.ycombinator.com");
+    expect(getPlatformById("devto").hostPatterns).toContain("dev.to");
   });
 });
 
@@ -111,6 +127,8 @@ describe("quick transcreate default platform", () => {
     expect(isPlatformId("x")).toBe(true);
     expect(isPlatformId("reddit")).toBe(true);
     expect(isPlatformId("producthunt")).toBe(true);
+    expect(isPlatformId("hackernews")).toBe(true);
+    expect(isPlatformId("devto")).toBe(true);
     expect(isPlatformId("twitter")).toBe(false);
     expect(isPlatformId(undefined)).toBe(false);
   });

@@ -1,3 +1,5 @@
+import { devToRule } from "./devto.js";
+import { hackerNewsRule } from "./hackernews.js";
 import { productHuntRule } from "./producthunt.js";
 import { redditRule } from "./reddit.js";
 import type { PlatformId, PlatformRule } from "./types.js";
@@ -9,6 +11,9 @@ export {
   renderPlatformLengthLimits,
 } from "./limits.js";
 export type { PlatformLengthLimit } from "./limits.js";
+export { BASE_BANNED_AI_PHRASES, withBasePhrases } from "./common.js";
+export { devToRule } from "./devto.js";
+export { hackerNewsRule } from "./hackernews.js";
 export { productHuntRule } from "./producthunt.js";
 export { redditRule } from "./reddit.js";
 export { platformIdSchema, platformRuleListSchema, platformRuleSchema } from "./types.js";
@@ -16,7 +21,13 @@ export type { PlatformId, PlatformRule } from "./types.js";
 export { xRule } from "./x.js";
 
 /** The canonical rule registry. Order only matters for overlapping host patterns. */
-export const platformRules: readonly PlatformRule[] = [redditRule, xRule, productHuntRule];
+export const platformRules: readonly PlatformRule[] = [
+  redditRule,
+  xRule,
+  hackerNewsRule,
+  productHuntRule,
+  devToRule,
+];
 
 export function getPlatformById(id: PlatformId): PlatformRule {
   const rule = platformRules.find((candidate) => candidate.id === id);
@@ -88,7 +99,13 @@ export function resolvePlatformFromUrl(url: URL): PlatformRule | undefined {
 /** Fallback platform for the popup's Quick Transcreate card. */
 export const DEFAULT_QUICK_PLATFORM: PlatformId = "reddit";
 
-const PLATFORM_IDS: readonly PlatformId[] = ["reddit", "x", "producthunt"];
+const PLATFORM_IDS: readonly PlatformId[] = [
+  "reddit",
+  "x",
+  "hackernews",
+  "producthunt",
+  "devto",
+];
 
 export function isPlatformId(value: unknown): value is PlatformId {
   return typeof value === "string" && (PLATFORM_IDS as readonly string[]).includes(value);

@@ -60,3 +60,19 @@ win.
 - Would this survive a "is this an ad?" comment?
 - Did you read the subreddit's rules today, not last year?
 - Is there a real question at the end that you actually want answered?
+
+## MCP audit alignment
+
+Call `audit_social_post` with `platform: "reddit"`. It enforces:
+
+| Audit rule | What it catches |
+| --- | --- |
+| `reddit.affiliation` | "My tool/product" without "I built this". |
+| `reddit.affiliate` | Referral codes, affiliate language, "link in bio". |
+| `platform.link-first` | A short post that leads with a link or drops several links. |
+| `platform.link-density` | More links than the post can justify. |
+| `platform.upvote-ask` | Asking for upvotes, awards, or votes. |
+| `platform.salesy-ratio` | Offer language that reads as an ad. |
+| `ai-cliche` / `translationese.*` | Marketing residue and translated essay cadence. |
+
+Pass requires no critical issue and a score of at least 60; aim for 80+. Re-run after every fix.

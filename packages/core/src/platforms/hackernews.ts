@@ -1,0 +1,53 @@
+import { withBasePhrases } from "./common.js";
+import type { PlatformRule } from "./types.js";
+
+export const hackerNewsRule = {
+  id: "hackernews",
+  name: "Hacker News",
+  hostPatterns: ["news.ycombinator.com", "hn.algolia.com"],
+  communityCulture: [
+    "Hacker News rewards technical substance and plain language. The audience is skeptical of marketing, impressed by reproducible detail, and quick to flag a product pitch.",
+    "Show HN is for something people can try now. A landing page, a waitlist, or a signup wall is not a Show HN; it is an ad and usually gets flagged.",
+    "Titles are plain and literal. No clickbait, no emoji, no marketing superlatives, and no 'Show HN' prefix unless it is an actual Show HN.",
+    "Comments carry more reputation than posts. Direct disagreement with a reason is welcome; performance, name-calling, and brand voice are not.",
+    "Founders may answer questions in their own thread, but must disclose that they built it and must not ask for upvotes or rally a voting ring.",
+    "Short paragraphs and lowercase are native. Long essays are fine when every paragraph carries a fact, a measurement, or a concrete failure.",
+    "HN notices edits, reposts, and duplicate submissions. Search before posting; a repost of yesterday's link is removed.",
+    "No growth-hack language. 'Launch', 'growth', 'funnel', and 'conversion' read as business vocabulary, not engineering vocabulary.",
+    "Ask HN and Tell HN are for questions and stories, not for disguised promotion. State the question first and keep the background brief.",
+  ],
+  bannedAiPhrases: withBasePhrases([
+    "growth hack",
+    "growth hacking",
+    "revolutionize",
+    "disrupt the industry",
+    "10x engineer",
+    "rockstar developer",
+    "ninja",
+    "crushing it",
+    "move fast and break things",
+    "we are building the future",
+    "the future of software",
+    "excited to finally share",
+  ]),
+  structureGuidelines: [
+    "Show HN title: `Show HN: <name> – <one plain sentence on what it does>`. No exclamation marks and no adjectives.",
+    "First paragraph: what it is and what the reader can do with it right now. The link must work without an account.",
+    "Then: why you built it, the technical choice that matters, and one limitation you already know about.",
+    "Keep the body in plain text. Use blank lines between short paragraphs; do not paste marketing headings or a table of contents.",
+    "Numbers need a denominator and a method. 'Twice as fast' needs the baseline, the hardware, and the workload.",
+    "End with one specific question or an invitation to reproduce the result, not a request to upvote, follow, or join a waitlist.",
+  ],
+  redFlags: [
+    "A Show HN that only links to a landing page, requires signup, or is not usable yet.",
+    "Asking for upvotes, organizing a voting ring, or rallying friends in other channels.",
+    "Marketing adjectives, launch-speak, or a press-release tone anywhere in the title or body.",
+    "Undisclosed affiliation: writing about your own product as if you were a neutral user.",
+    "Growth jargon, funnel language, or claims that cannot be reproduced.",
+    "Reposting the same link because the first submission did not get traction.",
+    "A wall of text with no concrete claim, measurement, or failure.",
+    "Arguing with critics instead of answering the technical point.",
+    "Emoji-stuffed titles, all-caps emphasis, or a colon in every sentence.",
+    "Turning an Ask HN into a product pitch with a link at the bottom.",
+  ],
+} satisfies PlatformRule;

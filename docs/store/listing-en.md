@@ -1,3 +1,5 @@
+> **ARCHIVED:** this file describes the retired Chrome extension in `archive/extension`. It is historical material, not the active Skill/MCP server deliverable.
+
 # Chrome Web Store listing — English
 
 ## Store name

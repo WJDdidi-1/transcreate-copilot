@@ -19,7 +19,7 @@ export {
   writeFixTask,
 } from "./feedback-loop/writers.js";
 export type { AppendResult, RegressionCase } from "./feedback-loop/writers.js";
-export { writeLaunchCampaign } from "./campaigns/launch-v0.1.js";
+export { writeLaunchCampaign } from "./campaigns/launch-v0.2.js";
 export { LAUNCH_FILES } from "./campaigns/content.js";
 export { requestJson } from "./http.js";
 export type { HttpOutcome } from "./http.js";

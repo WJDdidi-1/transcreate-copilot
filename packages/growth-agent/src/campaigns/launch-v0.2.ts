@@ -6,7 +6,7 @@ import { LAUNCH_FILES } from "./content.js";
 
 /** Write the real campaign files and return their paths. */
 export function writeLaunchCampaign(
-  outDir: string = join(findRepoRoot(), "campaigns", "v0.1-launch"),
+  outDir: string = join(findRepoRoot(), "campaigns", "v0.2-launch"),
 ): string[] {
   mkdirSync(outDir, { recursive: true });
   const written: string[] = [];

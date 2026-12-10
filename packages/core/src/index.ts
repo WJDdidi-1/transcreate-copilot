@@ -1,8 +1,11 @@
 export {
+  BASE_BANNED_AI_PHRASES,
   DEFAULT_QUICK_PLATFORM,
+  devToRule,
   extractHostname,
   getPlatformById,
   getPlatformLengthLimits,
+  hackerNewsRule,
   hostMatchesPattern,
   isPlatformId,
   platformIdSchema,
@@ -16,6 +19,7 @@ export {
   resolvePlatform,
   resolvePlatformFromUrl,
   resolveQuickPlatformId,
+  withBasePhrases,
   xRule,
 } from "./platforms/index.js";
 export type { PlatformId, PlatformLengthLimit, PlatformRule } from "./platforms/index.js";
@@ -46,8 +50,7 @@ export {
   WRITING_VOICE_BANNED_PHRASES,
   WRITING_VOICE_STRUCTURE_NOTES,
   WRITING_VOICE_TONE_GUIDANCE,
-} from "./prompts/writing-voice.js";
-export type { BannedPhraseHit } from "./prompts/writing-voice.js";
+} from "./prompts/writing-voice.js";export type { BannedPhraseHit } from "./prompts/writing-voice.js";
 
 export {
   buildVibeCheckPrompts,

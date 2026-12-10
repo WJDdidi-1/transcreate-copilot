@@ -1,6 +1,6 @@
 {
   "name": "@transcreate/growth-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Launch-copy generation and feedback-loop agent for TransCreate Copilot: X, Reddit, Dev.to, and GitHub connectors with dry-run-first safety.",
   "license": "MIT",
