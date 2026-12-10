@@ -7,9 +7,9 @@ The server exposes four tools:
 
 | Tool | What it does |
 | --- | --- |
-| `audit_social_post` | Score a draft 0–100 against AI clichés, translationese, and platform hard-sell rules; return `pass`, every issue, excerpt, index, and fix. |
-| `get_platform_playbook` | Native narrative structure, formatting rhythm, taboos, and exactly five hooks for one platform and post type. |
-| `decode_thread_vibe` | Mood, subtext, slang, sarcasm markers, cultural cues, cautions, and three reply-angle scaffolds for a foreign thread. |
+| `audit_social_post` | Score a draft 0–100 against AI clichés, translationese, and platform hard-sell rules; return `pass`, every issue, excerpt, index, and fix. Quoted, inline-code, and blockquote examples are informational only. |
+| `get_platform_playbook` | Native narrative structure, formatting rhythm, taboos, and exactly five hooks for one platform and post type; matching audit rule ids appear in `ruleConstraints`. |
+| `decode_thread_vibe` | Mood, subtext, slang, sarcasm markers, technical objections with reply hints, cultural cues, cautions, and three reply-angle scaffolds for a foreign thread. |
 | `manage_creator_persona` | Read, replace, or merge the persona at `~/.transcreate/persona.json` (override with `TRANSCREATE_HOME`). |
 
 Supported platforms: Reddit, Hacker News, X, Product Hunt, Dev.to. Post types: `launch`,
@@ -17,7 +17,7 @@ Supported platforms: Reddit, Hacker News, X, Product Hunt, Dev.to. Post types: `
 
 ## Run it with npx (recommended, once published)
 
-> This path needs `@transcreate/mcp-server@0.2.1` to be published to npm. Before the release, use
+> This path needs `@transcreate/mcp-server@0.2.2` to be published to npm. Before the release, use
 > the local build below. No global install is required.
 
 **Claude Code**

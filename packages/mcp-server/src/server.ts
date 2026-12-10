@@ -38,8 +38,9 @@ function jsonResult(value: unknown): {
 const AUDIT_DESCRIPTION = [
   "Audit a social post draft against deterministic cross-cultural and platform rules before publishing.",
   "It checks AI/marketing clichés (with replacement suggestions), Chinese-English translationese, and platform hard-sell red lines for Reddit, X, Hacker News, Product Hunt, and Dev.to.",
+  "Clichés inside double quotes, inline code, or Markdown blockquotes are treated as quoted examples and reported as info, not critical.",
   "Returns a 0-100 score, pass/fail, and every issue with a rule id, severity, excerpt, character index, and fix.",
-  "Pass requires zero critical issues and a score of at least 60. This tool never calls a model; the host agent does the rewriting.",
+  "Scoring: critical -20, warning -6, info 0, plus small specificity and sentence-variety adjustments, clamped to 0-100. Pass requires zero critical issues and a score of at least 60. This tool never calls a model; the host agent does the rewriting.",
 ].join(" ");
 
 const PLAYBOOK_DESCRIPTION = [
@@ -49,9 +50,9 @@ const PLAYBOOK_DESCRIPTION = [
 ].join(" ");
 
 const VIBE_DESCRIPTION = [
-  "Decode a foreign-language community post without calling a model: mood, subtext, slang and abbreviations with meanings, sarcasm markers, cultural cues, cautions, and three reply-angle scaffolds.",
+  "Decode a foreign-language community post without calling a model: mood, subtext, slang and abbreviations with meanings, sarcasm markers, technical objections, cultural cues, cautions, and three reply-angle scaffolds.",
   "Use it when a reply looks friendly but might be sarcastic, or when an abbreviation carries a status judgment.",
-  "The built-in dictionary covers Hacker News, Reddit, X, Product Hunt, Dev.to, and common Chinese forum terms. The scaffold tells the host what to fill in from the thread.",
+  "The built-in dictionary covers Hacker News, Reddit, X, Product Hunt, Dev.to, and common Chinese forum terms. Technical objections come back as { id, quote, premise, replyHint }, and the first reply angle answers the first objection. The scaffold tells the host what to fill in from the thread.",
 ].join(" ");
 
 const PERSONA_DESCRIPTION = [

@@ -123,4 +123,84 @@ describe("decode_thread_vibe", () => {
     expect(punctuation.vibeSignals.length).toBeGreaterThan(0);
     expect(punctuation.replyAngles).toHaveLength(3);
   });
+
+  describe("vibe signal consistency", () => {
+    const FALLBACK = /No strong tone marker/i;
+
+    it("lists only the sarcasm marker for “oh great”, never the neutral fallback", () => {
+      const result = decodeThreadVibe({
+        foreignText: "oh great, another launch post about an AI wrapper.",
+        platform: "reddit",
+      });
+      const joined = result.vibeSignals.join(" ");
+      expect(joined.toLowerCase()).toContain("sarcasm");
+      expect(joined).toContain("oh great");
+      expect(joined).not.toMatch(FALLBACK);
+      expect(result.vibeSignals.some((signal) => FALLBACK.test(signal))).toBe(false);
+    });
+
+    it("treats “?!” as an emphatic marker without the neutral fallback", () => {
+      const result = decodeThreadVibe({
+        foreignText: "It shipped on Friday?!",
+        platform: "x",
+      });
+      const joined = result.vibeSignals.join(" ");
+      expect(joined.toLowerCase()).toContain("emphatic");
+      expect(joined).not.toMatch(FALLBACK);
+    });
+
+    it("still returns the neutral fallback for a genuinely neutral post", () => {
+      const result = decodeThreadVibe({
+        foreignText: "How do you measure onboarding completion in a small product?",
+        platform: "reddit",
+      });
+      expect(result.vibeSignals).toHaveLength(1);
+      expect(result.vibeSignals[0]).toMatch(FALLBACK);
+      expect(result.sarcasm).toEqual([]);
+    });
+  });
+
+  describe("technical objections", () => {
+    it("extracts the prompt-wrapper objection from “3-line system prompt”", () => {
+      const result = decodeThreadVibe({
+        foreignText:
+          "This is a 3-line system prompt and nothing else. Why would I pay for that?",
+        platform: "hackernews",
+      });
+      expect(result.objections).toHaveLength(1);
+      expect(result.objections[0]?.id).toBe("prompt-wrapper");
+      expect(result.objections[0]?.premise.toLowerCase()).toContain("prompt");
+      expect(result.objections[0]?.quote.toLowerCase()).toContain("3-line system prompt");
+      expect(result.replyAngles).toHaveLength(3);
+      expect(result.replyAngles[0]?.label.toLowerCase()).toContain("objection");
+      expect(result.replyAngles[0]?.text.toLowerCase()).toContain("prompt");
+      expect(result.replyAngles.map((angle) => angle.stance)).toEqual([
+        "low-risk",
+        "curious",
+        "contrarian",
+      ]);
+    });
+
+    it("extracts a wrapper accusation and orders the objection-aware angle first", () => {
+      const result = decodeThreadVibe({
+        foreignText: "It just calls OpenAI under a thin wrapper. There is no moat.",
+        platform: "hackernews",
+      });
+      const ids = result.objections.map((objection) => objection.id);
+      expect(ids).toContain("prompt-wrapper");
+      expect(ids).toContain("no-moat");
+      expect(result.replyAngles[0]?.label.toLowerCase()).toContain("objection");
+      expect(result.replyAngles[1]?.label).toBe("Curious probe");
+      expect(result.replyAngles[2]?.label).toBe("Mildly contrarian");
+    });
+
+    it("returns an empty objections array when there is no technical objection", () => {
+      const result = decodeThreadVibe({
+        foreignText: "How do you measure onboarding completion in a small product?",
+        platform: "reddit",
+      });
+      expect(result.objections).toEqual([]);
+      expect(result.replyAngles[0]?.label).toBe("Low-risk acknowledgement");
+    });
+  });
 });

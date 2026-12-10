@@ -11,10 +11,11 @@ Curious how other people handle the notes-to-tickets gap.`;
 const BAD_X = `We are thrilled to announce our revolutionary AI-powered game-changer! In today's fast-paced world, our seamless integration will 10x your productivity. Sign up now, limited time offer! #AI #SaaS #startup #productivity`;
 
 describe("audit_social_post", () => {
-  it("passes clean, specific copy with a perfect score", () => {
+  it("passes clean, specific copy near the top of the scale", () => {
     const result = auditSocialPost({ text: CLEAN_REDDIT, platform: "reddit" });
     expect(result.pass).toBe(true);
-    expect(result.score).toBe(100);
+    expect(result.score).toBeGreaterThanOrEqual(95);
+    expect(result.score).toBeLessThanOrEqual(100);
     expect(result.issues).toEqual([]);
     expect(result.summary).toContain("pass");
   });
@@ -137,5 +138,141 @@ describe("audit_social_post", () => {
     const result = auditSocialPost({ text: BAD_X, platform: "x" });
     const indexes = result.issues.map((issue) => issue.index);
     expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+  });
+
+  describe("quoted and illustrative examples", () => {
+    it("downgrades a straight double-quoted cliché to info and still passes", () => {
+      const result = auditSocialPost({
+        text: 'Our linter flags "thrilled to announce" before you publish a launch post.',
+        platform: "x",
+      });
+      const cliche = result.issues.find((entry) => entry.ruleId === "ai-cliche");
+      expect(cliche?.severity).toBe("info");
+      expect(cliche?.quoted).toBe(true);
+      expect(result.issues.some((entry) => entry.severity === "critical")).toBe(false);
+      expect(result.pass).toBe(true);
+    });
+
+    it("downgrades curly-quoted clichés to info", () => {
+      const result = auditSocialPost({
+        text: "This tool catches “thrilled to announce” and “game-changer” in a draft.",
+        platform: "x",
+      });
+      const cliches = result.issues.filter((entry) => entry.ruleId === "ai-cliche");
+      expect(cliches.length).toBeGreaterThanOrEqual(2);
+      expect(cliches.every((entry) => entry.severity === "info" && entry.quoted)).toBe(true);
+      expect(result.pass).toBe(true);
+    });
+
+    it("downgrades inline-code clichés to info", () => {
+      const result = auditSocialPost({
+        text: "The rule catches `game-changer` and `10x your productivity` in launch copy.",
+        platform: "x",
+      });
+      const cliches = result.issues.filter((entry) => entry.ruleId === "ai-cliche");
+      expect(cliches.length).toBeGreaterThanOrEqual(2);
+      expect(cliches.every((entry) => entry.severity === "info" && entry.quoted)).toBe(true);
+      expect(result.pass).toBe(true);
+    });
+
+    it("downgrades every cliché on a Markdown blockquote line to info", () => {
+      const result = auditSocialPost({
+        text: "> We are thrilled to announce our revolutionary game-changer.\n\nHere is the rewrite.",
+        platform: "x",
+      });
+      const cliches = result.issues.filter((entry) => entry.ruleId === "ai-cliche");
+      expect(cliches.length).toBeGreaterThanOrEqual(3);
+      expect(cliches.every((entry) => entry.severity === "info" && entry.quoted)).toBe(true);
+      expect(result.pass).toBe(true);
+    });
+
+    it("keeps quoted matches informational while unquoted matches still fail", () => {
+      const result = auditSocialPost({
+        text: `The linter catches "thrilled to announce" and \`game-changer\` before posting.\nOur launch copy still says: we are thrilled to announce this game-changer.`,
+        platform: "x",
+      });
+      const quoted = result.issues.filter((entry) => entry.quoted === true);
+      const unquotedCritical = result.issues.filter(
+        (entry) => entry.ruleId === "ai-cliche" && entry.quoted !== true && entry.severity === "critical",
+      );
+      expect(quoted.length).toBeGreaterThanOrEqual(2);
+      expect(unquotedCritical.length).toBeGreaterThanOrEqual(2);
+      expect(result.pass).toBe(false);
+    });
+  });
+
+  describe("score bands", () => {
+    it("keeps a clean but generic draft in the 80–92 band", () => {
+      const result = auditSocialPost({
+        text: "We help teams communicate better. Our platform makes work easier for everyone. It is simple to use and fits the way you already work.",
+        platform: "reddit",
+      });
+      expect(result.issues).toEqual([]);
+      expect(result.pass).toBe(true);
+      expect(result.score).toBeGreaterThanOrEqual(80);
+      expect(result.score).toBeLessThanOrEqual(92);
+    });
+
+    it("reaches 95–100 for a dense, specific, issue-free draft", () => {
+      const result = auditSocialPost({
+        text: "I cut p95 latency from 480ms to 90ms on a 2,000-row Postgres table. The fix was one missing index in the jobs query. Before: 12 queries per page and 3 timeouts a day. After: 2 queries per page, 0 timeouts in 14 days.",
+        platform: "hackernews",
+      });
+      expect(result.issues).toEqual([]);
+      expect(result.pass).toBe(true);
+      expect(result.score).toBeGreaterThanOrEqual(95);
+      expect(result.score).toBeLessThanOrEqual(100);
+    });
+
+    it("still fails a draft with critical issues clearly", () => {
+      const result = auditSocialPost({ text: BAD_X, platform: "x" });
+      expect(result.pass).toBe(false);
+      expect(result.score).toBeLessThan(60);
+    });
+  });
+
+  describe("Show HN title rules", () => {
+    it("passes a Show HN first line of exactly 80 characters", () => {
+      const title = `Show HN: ${"a".repeat(80 - "Show HN: ".length)}`;
+      expect(title).toHaveLength(80);
+      const result = auditSocialPost({ text: title, platform: "hackernews" });
+      expect(result.issues.some((entry) => entry.ruleId === "hn-show-title-length")).toBe(false);
+    });
+
+    it("warns at 81 characters with the shared rule id and a shorter rewrite", () => {
+      const title = `Show HN: ${"a".repeat(81 - "Show HN: ".length)}`;
+      expect(title).toHaveLength(81);
+      const result = auditSocialPost({ text: title, platform: "hackernews" });
+      const violation = result.issues.find((entry) => entry.ruleId === "hn-show-title-length");
+      expect(violation?.severity).toBe("warning");
+      expect(violation?.index).toBe(0);
+      expect(violation?.suggestion).toContain("80");
+    });
+
+    it("escalates a grossly overlong Show HN title to critical", () => {
+      const title = `Show HN: ${"a".repeat(140)}`;
+      const result = auditSocialPost({ text: title, platform: "hackernews" });
+      const violation = result.issues.find((entry) => entry.ruleId === "hn-show-title-length");
+      expect(violation?.severity).toBe("critical");
+      expect(result.pass).toBe(false);
+    });
+
+    it("flags marketing adjectives in a Show HN title", () => {
+      const result = auditSocialPost({
+        text: "Show HN: The best notes tool for teams",
+        platform: "hackernews",
+      });
+      const violation = result.issues.find((entry) => entry.ruleId === "hn-show-title-hype");
+      expect(violation?.severity).toBe("warning");
+      expect(violation?.excerpt.toLowerCase()).toContain("best");
+    });
+
+    it("does not apply the Show HN title rules to a body that is not a Show HN", () => {
+      const result = auditSocialPost({
+        text: "Ask HN: the best way to review a launch post?",
+        platform: "hackernews",
+      });
+      expect(result.issues.some((entry) => entry.ruleId.startsWith("hn-show-title"))).toBe(false);
+    });
   });
 });

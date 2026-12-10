@@ -121,7 +121,7 @@ pnpm -r typecheck && pnpm -r test && pnpm -r build
 零配置路径。不用 clone、不用构建、不需要 Key。npx 会从 npm 下载
 `@transcreate/mcp-server` 并启动 stdio server。
 
-> **发布后可用：** 这条路径需要 `@transcreate/mcp-server@0.2.1` 已发布到 npm。正式发布前请使用
+> **发布后可用：** 这条路径需要 `@transcreate/mcp-server@0.2.2` 已发布到 npm。正式发布前请使用
 > 方式 B。
 
 **Claude Code**
@@ -233,7 +233,10 @@ Skill 把审计设为强制步骤：
   且分数 80+。交付时附上最后一次审计摘要和仍然保留的 warning 及原因。
 
 只要存在任意 **critical**，`pass` 就是 `false`，与分数无关。分数阈值是 60：没有 critical 但低于
-60 仍然不通过。critical 扣 30 分，warning 扣 8 分，info 扣 2 分。
+60 仍然不通过。critical 扣 20 分，warning 扣 6 分，info 扣 0 分；再加两项小幅修正：具体度（数字、
+技术名词、动作动词减去空泛措辞，−14…+6）和句式变化（句长分布与不同开头，−6…+4），最后夹到
+0–100。干净但空泛的稿子大约 80–92 分；密度高、具体且没有问题的稿子 95–100 分。双引号、行内代码
+和 Markdown 引用块里的陈词滥调属于引用示例：以 `info` 返回并带 `quoted: true`，不扣分。
 
 ## MCP 工具契约
 
@@ -251,7 +254,7 @@ Skill 把审计设为强制步骤：
 
 ```json
 {
-  "score": 70,
+  "score": 84,
   "pass": false,
   "issues": [
     {
@@ -263,7 +266,7 @@ Skill 把审计设为强制步骤：
       "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped."
     }
   ],
-  "summary": "Reddit: 70/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
+  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
 }
 ```
 
@@ -290,6 +293,10 @@ Skill 把审计设为强制步骤：
   "narrativeStructure": ["Title: Show HN + name + one literal sentence…", "…"],
   "formattingRhythm": ["Plain text. No markdown headings, bold, emoji…", "…"],
   "communityTaboos": ["A Show HN that is a landing page, waitlist, or signup wall…", "…"],
+  "ruleConstraints": [
+    { "ruleId": "hn-show-title-length", "section": "formattingRhythm", "text": "Show HN title: … 80 characters maximum." },
+    { "ruleId": "hn-show-title-hype", "section": "communityTaboos", "text": "No marketing adjectives in a Show HN title…" }
+  ],
   "hooks": ["Show HN: I built a deterministic linter for launch copy", "…exactly five…"],
   "notes": ["Community-specific rules override this playbook…", "…"]
 }
@@ -317,15 +324,19 @@ Skill 把审计设为强制步骤：
   "subtextSignals": ["Hedging (“imo”) may be politeness…", "…"],
   "slang": [{ "term": "ELI5", "meaning": "explain like I'm five", "nuance": "…", "kind": "abbreviation", "occurrences": 1 }],
   "sarcasm": [{ "marker": "/s", "reading": "…", "caution": "…" }],
+  "objections": [{ "id": "prompt-wrapper", "quote": "…", "premise": "the product is only a prompt or API wrapper…", "replyHint": "Name the deterministic mechanism…" }],
   "culturalCues": ["Reddit: …", "…"],
-  "replyAngles": [{ "label": "Low-risk acknowledgement", "stance": "low-risk", "text": "…", "whyItWorks": "…", "fillIn": "…" }],
+  "replyAngles": [{ "label": "Answer the technical objection first", "stance": "low-risk", "text": "…", "whyItWorks": "…", "fillIn": "…" }],
   "cautions": ["The dictionary gives the usual meaning, not this thread's meaning…", "…"],
   "framework": ["Vibe: …", "Subtext: …", "Slang: …", "Cultural cues: …", "Reply angles: …", "Cautions: …"]
 }
 ```
 
-词典覆盖 HN、Reddit、X、Product Hunt、Dev.to 和常见中文论坛黑话，以及反讽标记。它返回的是分析脚手架和
-检测到的信号，最终判断由宿主 Agent 或人来补全。
+词典覆盖 HN、Reddit、X、Product Hunt、Dev.to 和常见中文论坛黑话，以及反讽标记。文本挑战产品前提时
+（prompt wrapper、没有需求、重复造轮子、没有护城河），技术质疑会以 `{ id, quote, premise,
+replyHint }` 返回，第一条回复角度先回答第一个质疑。`vibeSignals` 保持互斥：一旦命中反讽或强调
+标记，就不再输出“没有明显语气”的兜底句。它返回的是分析脚手架和检测到的信号，最终判断由宿主 Agent
+或人来补全。
 
 ### 4. `manage_creator_persona`
 
@@ -395,7 +406,7 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **249 个测试**（core 119、MCP server 45、quota router 30、growth agent 55；Skill 只有
+往返。当前共 **269 个测试**（core 119、MCP server 65、quota router 30、growth agent 55；Skill 只有
 Markdown，无运行时测试）。
 
 ## 为什么归档扩展
@@ -408,12 +419,12 @@ typecheck、不测试、不构建。
 ## 发布清单
 
 - [ ] Node 22 和 Node 24 上 `pnpm -r typecheck && pnpm -r test && pnpm -r build` 全绿。
-- [ ] 打 `v0.2.1` tag，发布说明中明确扩展已归档。
+- [ ] 打 `v0.2.2` tag，发布说明中明确扩展已归档。
 - [ ] 在干净机器上验证 `npx -y @transcreate/mcp-server` 以及 OpenCode/Cursor 配置。
 - [ ] 录一个 30 秒 demo：中文草稿 → 普通翻译 → 审计失败 → 原生改写 → 审计通过。
 - [ ] 加 GitHub topics：`mcp`、`model-context-protocol`、`agent-skill`、`transcreation`、
       `reddit`、`hacker-news`、`developer-marketing`。
-- [ ] 把 `@transcreate/mcp-server@0.2.1` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
+- [ ] 把 `@transcreate/mcp-server@0.2.2` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
       `npm pack` 已做过冒烟测试），并确认 npx 握手。
 - [ ] 添加 issue 模板和一个 `good first issue`（新增平台规则）。
 - [ ] 用这个工具审计本仓库自己的发布文案，并公开审计结果。

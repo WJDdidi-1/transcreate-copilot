@@ -19,6 +19,12 @@ import {
   sentenceCount,
   wordCount,
 } from "../lib/text.js";
+import {
+  AUDIT_RULE_IDS,
+  HN_SHOW_TITLE_CRITICAL_OVERFLOW,
+  HN_SHOW_TITLE_HYPE_PATTERN,
+  HN_SHOW_TITLE_MAX_LENGTH,
+} from "../data/rules.js";
 
 /** A draft passes only when it has no critical issue and reaches this score. */
 export const PASS_SCORE = 60;
@@ -279,8 +285,11 @@ function issue(
   excerpt: string,
   index: number,
   suggestion: string,
+  quoted = false,
 ): AuditIssue {
-  return { ruleId, severity, message, excerpt, index, suggestion };
+  return quoted
+    ? { ruleId, severity, message, excerpt, index, suggestion, quoted: true }
+    : { ruleId, severity, message, excerpt, index, suggestion };
 }
 
 function overlaps(
@@ -290,6 +299,53 @@ function overlaps(
   const start = match.index;
   const end = match.index + match.value.length;
   return claimed.some((range) => start < range.index + range.length && range.index < end);
+}
+
+interface IllustrativeRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * Spans that quote or illustrate language instead of using it: straight and curly
+ * double-quoted text, inline code, and Markdown blockquote lines. A draft that says
+ * “this tool catches ‘thrilled to announce’” must not be treated as a launch post.
+ */
+function findIllustrativeRanges(text: string): IllustrativeRange[] {
+  const ranges: IllustrativeRange[] = [];
+  const add = (start: number, end: number): void => {
+    if (end > start) {
+      ranges.push({ start, end });
+    }
+  };
+
+  for (const match of findAll(text, /"[^"\n]{1,400}"/gu)) {
+    add(match.index, match.index + match.value.length);
+  }
+  for (const match of findAll(text, /“[^”\n]{1,400}”/gu)) {
+    add(match.index, match.index + match.value.length);
+  }
+  for (const match of findAll(text, /`[^`\n]{1,400}`/gu)) {
+    add(match.index, match.index + match.value.length);
+  }
+
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    if (/^[ \t]*>/u.test(line)) {
+      add(offset, offset + line.length);
+    }
+    offset += line.length + 1;
+  }
+  return ranges;
+}
+
+function isIllustrative(
+  match: { index: number; length: number },
+  ranges: readonly IllustrativeRange[],
+): boolean {
+  const start = match.index;
+  const end = match.index + match.length;
+  return ranges.some((range) => start < range.end && range.start < end);
 }
 
 /**
@@ -335,7 +391,9 @@ export function auditSocialPost(input: AuditInput): AuditResult {
     );
   }
 
-  // 1. AI / marketing clichés, reusing the core blacklist and extending it.
+  // 1. AI / marketing clichés, reusing the core blacklist and extending it. Matches inside
+  // a quoted, inline-code, or blockquote span are illustrative: report them as info only.
+  const illustrativeRanges = findIllustrativeRanges(text);
   const rawClicheHits = ALL_AUDIT_PHRASES.flatMap((phrase) =>
     findAllLiteral(text, phrase).map((match) => ({
       index: match.index,
@@ -347,14 +405,18 @@ export function auditSocialPost(input: AuditInput): AuditResult {
   const claimedRanges: { index: number; length: number }[] = [];
   for (const hit of clicheHits) {
     claimedRanges.push({ index: hit.index, length: hit.length });
+    const quoted = isIllustrative(hit, illustrativeRanges);
     issues.push(
       issue(
         "ai-cliche",
-        severityForCliche(hit.phrase),
-        `AI/marketing cliché: “${hit.phrase}”.`,
+        quoted ? "info" : severityForCliche(hit.phrase),
+        quoted
+          ? `Quoted or illustrative example of an AI/marketing cliché: “${hit.phrase}”. Reported as info; it does not cost score.`
+          : `AI/marketing cliché: “${hit.phrase}”.`,
         excerptAt(text, hit.index, hit.length),
         hit.index,
         suggestionForCliche(hit.phrase),
+        quoted,
       ),
     );
   }
@@ -669,6 +731,39 @@ export function auditSocialPost(input: AuditInput): AuditResult {
   }
 
   if (parsed.platform === "hackernews") {
+    const firstLineRaw = text.split(/\r?\n/, 1)[0] ?? "";
+    const firstLine = firstLineRaw.trim();
+    const firstLineOffset = firstLineRaw.length - firstLineRaw.trimStart().length;
+    if (/^show hn:/iu.test(firstLine)) {
+      if (firstLine.length > HN_SHOW_TITLE_MAX_LENGTH) {
+        const overBy = firstLine.length - HN_SHOW_TITLE_MAX_LENGTH;
+        issues.push(
+          issue(
+            AUDIT_RULE_IDS.hnShowTitleLength,
+            overBy > HN_SHOW_TITLE_CRITICAL_OVERFLOW ? "critical" : "warning",
+            `The Show HN title is ${firstLine.length} characters; the working limit for the whole first line is ${HN_SHOW_TITLE_MAX_LENGTH}.`,
+            excerptAt(text, firstLineOffset, firstLine.length),
+            firstLineOffset,
+            `Cut ${overBy} character${overBy === 1 ? "" : "s"} to keep the whole line at ${HN_SHOW_TITLE_MAX_LENGTH} or fewer. For example: “${shortenShowHnTitle(firstLine)}”.`,
+          ),
+        );
+      }
+      const hype = findAll(firstLine, HN_SHOW_TITLE_HYPE_PATTERN);
+      if (hype.length > 0) {
+        const first = hype[0]!;
+        const absoluteIndex = firstLineOffset + first.index;
+        issues.push(
+          issue(
+            AUDIT_RULE_IDS.hnShowTitleHype,
+            "warning",
+            `Show HN titles avoid marketing adjectives; “${first.value}” is a launch adjective, not a description.`,
+            excerptAt(text, absoluteIndex, first.value.length),
+            absoluteIndex,
+            "Name the literal thing it does. For example: `Show HN: Notes2Tickets – meeting notes to tickets in one command`.",
+          ),
+        );
+      }
+    }
     if (/^show hn\b/i.test(text) && !/^show hn:/i.test(text)) {
       issues.push(
         issue(
@@ -791,8 +886,20 @@ export function auditSocialPost(input: AuditInput): AuditResult {
   const critical = deduped.filter((entry) => entry.severity === "critical").length;
   const warning = deduped.filter((entry) => entry.severity === "warning").length;
   const info = deduped.filter((entry) => entry.severity === "info").length;
-  const penalty = critical * 30 + warning * 8 + info * 2;
-  const score = clamp(100 - penalty, 0, 100);
+
+  // Score = 100 - 20/critical - 6/warning (info costs 0)
+  //         + specificity adjustment (-14…+6) + sentence-variety adjustment (-6…+4),
+  // clamped to 0–100. A draft passes only when it has no critical issue and scores ≥ 60.
+  // A clean but generic draft lands around 80–92; a dense, specific issue-free draft 95–100.
+  const specificity = specificityScore(text, words);
+  const variety = sentenceVarietyScore(sentenceParts);
+  const specificityAdjustment = clamp(Math.round((specificity - 70) / 5), -14, 6);
+  const varietyAdjustment = clamp(Math.round((variety - 60) / 10), -6, 4);
+  const score = clamp(
+    100 - (critical * 20 + warning * 6) + specificityAdjustment + varietyAdjustment,
+    0,
+    100,
+  );
   const pass = critical === 0 && score >= PASS_SCORE;
   const reason = pass
     ? "No critical issues."
@@ -820,6 +927,65 @@ function dedupeIssues(issues: AuditIssue[]): AuditIssue[] {
     result.push(entry);
   }
   return result;
+}
+
+/** Keep a suggested Show HN title at or below the working limit, cutting on a word. */
+function shortenShowHnTitle(title: string): string {
+  if (title.length <= HN_SHOW_TITLE_MAX_LENGTH) {
+    return title;
+  }
+  const budget = HN_SHOW_TITLE_MAX_LENGTH - 1;
+  const sliced = title.slice(0, budget);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const head = lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced;
+  return `${head.trimEnd()}…`;
+}
+
+const NUMBER_PATTERN = /\b\d+(?:[.,]\d+)?(?:%|ms|s|x|k|gb|mb)?\b/giu;
+
+const CONCRETE_TERM_PATTERN =
+  /\b(?:api|apis|server|servers|file|files|version|versions|commit|commits|branch|branches|database|query|queries|latency|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|users?|customers?|lines?|npm|node|typescript|javascript|python|react|postgres|sqlite|redis|docker|bug|bugs|test|tests|deploy|deployed|release|releases|endpoint|endpoints|table|tables|column|columns|schema|config|log|logs|error|errors|build|builds|buffer|memory|cpu|disk|token|tokens|index|indexes|requests?|cache|queue|worker|workers|screenshot|code|repo|repository|tickets?|notes?|spreadsheet)\b/giu;
+
+const ACTION_VERB_PATTERN =
+  /\b(?:built|made|measured|tested|deleted|replaced|shipped|fixed|ran|wrote|moved|cut|added|removed|broke|failed|worked|cost|saved|spent|reduced|increased|tracked|automated|rewrote|tuned|migrated|switched|dropped)\b/giu;
+
+const VAGUE_PATTERN =
+  /\b(?:various|several|many|things?|stuff|solutions?|synergy|innovation|innovative|potential|ecosystem|journey|landscape|seamless(?:ly)?|better|improve[sd]?|value|experience|world|people|everyone|anyone|simple|easy|powerful|modern|robust|comprehensive|holistic|impactful)\b/giu;
+
+/** How concrete the draft is: numbers, technical nouns, and action verbs minus vague filler. */
+function specificityScore(text: string, words: number): number {
+  if (words === 0) {
+    return 0;
+  }
+  const per100 = (count: number): number => (count / words) * 100;
+  const raw =
+    14 +
+    16 * per100(countMatches(text, NUMBER_PATTERN)) +
+    9 * per100(countMatches(text, CONCRETE_TERM_PATTERN)) +
+    7 * per100(countMatches(text, ACTION_VERB_PATTERN)) -
+    7 * per100(countMatches(text, VAGUE_PATTERN));
+  return clamp(raw, 0, 100);
+}
+
+/** How varied the draft is: sentence-length spread plus distinct sentence openers. */
+function sentenceVarietyScore(sentenceParts: readonly string[]): number {
+  const lengths = sentenceParts.map((part) => wordCount(part)).filter((length) => length > 0);
+  if (lengths.length < 2) {
+    return 35;
+  }
+  const mean = lengths.reduce((sum, length) => sum + length, 0) / lengths.length;
+  const variance =
+    lengths.reduce((sum, length) => sum + (length - mean) ** 2, 0) / lengths.length;
+  const coefficient = mean > 0 ? Math.sqrt(variance) / mean : 0;
+  const lengthVariety = clamp(coefficient * 200, 0, 100);
+
+  const openers = sentenceParts
+    .map((part) => part.trim().split(/\s+/u)[0]?.toLowerCase() ?? "")
+    .filter((opener) => opener.length > 0);
+  const openerVariety =
+    openers.length === 0 ? 60 : (new Set(openers).size / openers.length) * 100;
+
+  return clamp(0.55 * lengthVariety + 0.45 * openerVariety, 0, 100);
 }
 
 export function countAuditSignals(text: string): {

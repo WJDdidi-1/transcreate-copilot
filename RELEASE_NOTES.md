@@ -1,3 +1,78 @@
+# TransCreate Copilot v0.2.2 — five rule-engine fixes from live testing
+
+Patch release for the deterministic engine. No tool was added or removed; `audit_social_post`,
+`get_platform_playbook`, and `decode_thread_vibe` now behave the way the docs promised in real
+threads.
+
+## What changed
+
+1. **Quoted examples are exempt from the cliché scan.** Before matching the AI/marketing blacklist,
+   `audit_social_post` detects double-quoted text (`"…"` and `“…”`), inline code (`` `…` ``), and
+   Markdown blockquote lines (first non-space character `>`). A cliché inside one of those spans is
+   reported as `ai-cliche` with severity `info`, `quoted: true`, and 0 score deduction. Unquoted
+   occurrences still count normally, and a mixed draft keeps its critical issues.
+2. **Smoother, more discriminating scoring.** Critical costs 20 (was 30), warning 6 (was 8), info 0
+   (was 2). A specificity adjustment (−14…+6) rewards numbers, technical nouns, and action verbs
+   over vague filler; a sentence-variety adjustment (−6…+4) rewards varied sentence lengths and
+   distinct openers. The total is clamped to 0–100. `pass = no critical && score >= 60`. A clean but
+   generic draft lands at 80–92; a dense, specific, issue-free draft at 95–100.
+3. **`decode_thread_vibe` no longer contradicts itself.** Sarcasm markers (`oh great`, `/s`,
+   `sure, because…`), strong emotional punctuation (`!!`, `?!`), repeated caps, and rhetorical
+   challenge patterns now produce real `vibeSignals`. When any marker fires, the fallback
+   “No strong tone marker…” is never included; a genuinely neutral post still gets it.
+4. **Technical objections are extracted.** `decode_thread_vibe` returns
+   `objections: [{ id, quote, premise, replyHint }]` (empty when none) for prompt/API-wrapper
+   accusations (`AI wrapper`, `ChatGPT wrapper`, `3-line system prompt`, `thin wrapper`,
+   `just calls OpenAI`), invented-demand claims (`nobody actually has`, `nobody asked for`),
+   `reinventing the wheel`, `why not just…`, no-moat claims, toy-project dismissals, and accuracy
+   concerns. The first `replyAngles` entry now answers the first objection before the general angles.
+5. **Show HN title rules are shared between audit and playbook.** When the first line starts with
+   `Show HN:`, the whole line must be ≤ 80 characters (`hn-show-title-length`; warning at 81–120,
+   critical above that) and must not use marketing adjectives (`hn-show-title-hype`, e.g.
+   `revolutionary`, `game-changing`, `best`, `ultimate`, `amazing`, `world-class`). Both rule ids
+   live in `packages/mcp-server/src/data/rules.ts`; `get_platform_playbook` returns them in
+   `ruleConstraints` for Hacker News, so the playbook and the audit cannot drift.
+
+## Before and after
+
+Quoted example (was penalized as a real launch cliché):
+
+```text
+Our linter flags "thrilled to announce" in a draft. It cut my review time from 20 minutes to 5.
+```
+
+- v0.2.1: 70/100, fail — `ai-cliche` critical, no way to write about a cliché without failing.
+- v0.2.2: 100/100, pass — `ai-cliche` info with `quoted: true`, 0 deduction.
+
+Clean but generic copy (was rewarded with a perfect score for saying nothing):
+
+```text
+We help teams communicate better. Our platform makes work easier for everyone. It is simple to use
+and fits the way you already work.
+```
+
+- v0.2.1: 100/100, pass — no issue, no signal that the draft is generic.
+- v0.2.2: 89/100, pass — still admissible, now clearly weaker than a specific draft.
+
+Dense, specific copy stays at the top: "I cut p95 latency from 480ms to 90ms on a 2,000-row
+Postgres table…" scores 100/100 in both versions. An 81-character `Show HN:` title, previously
+unchecked, now returns `hn-show-title-length` (warning) with the overage and a shorter rewrite; an
+80-character title passes.
+
+## Verification
+
+```sh
+pnpm -r typecheck && pnpm -r test && pnpm -r build
+```
+
+The suite grows to core 119, MCP server 65, quota router 30, growth agent 55. New tests cover all
+three quoted-exemption types plus a mixed case, both score bands, `oh great`/`?!`/neutral vibe
+consistency, the `3-line system prompt` objection, Show HN 80/81/hype behavior, and the shared
+playbook rule ids. `packages/mcp-server/dist/bin.js` is rebuilt so the existing host registration
+keeps working.
+
+---
+
 # TransCreate Copilot v0.2.1 — zero-config npx and clearer architecture
 
 Patch release focused on packaging and documentation. The rules and the four tools are unchanged; the

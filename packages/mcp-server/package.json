@@ -1,6 +1,6 @@
 {
   "name": "@transcreate/mcp-server",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Zero-config stdio MCP server for deterministic cross-cultural transcreation: audit social posts, fetch platform playbooks, decode thread vibe, and manage a creator persona. No external LLM API.",
   "keywords": [
     "mcp",

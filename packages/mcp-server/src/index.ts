@@ -16,5 +16,12 @@ export {
 export type { PersonaStoreOptions } from "./tools/persona.js";
 export { getPlaybook, PLAYBOOK_PLATFORMS } from "./data/playbooks.js";
 export { ALL_AUDIT_PHRASES, EXTRA_CLICHE_PHRASES } from "./data/cliches.js";
+export { OBJECTION_ENTRIES, detectObjections } from "./data/objections.js";
+export {
+  AUDIT_RULE_IDS,
+  HN_SHOW_TITLE_CRITICAL_OVERFLOW,
+  HN_SHOW_TITLE_HYPE_PATTERN,
+  HN_SHOW_TITLE_MAX_LENGTH,
+} from "./data/rules.js";
 export { SARCASM_ENTRIES, SLANG_ENTRIES } from "./data/slang.js";
 export * from "./types.js";

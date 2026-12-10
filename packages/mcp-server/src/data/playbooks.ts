@@ -1,4 +1,9 @@
-import type { Playbook, PlatformId, PostType } from "../types.js";
+import type { Playbook, PlaybookRuleConstraint, PlatformId, PostType } from "../types.js";
+import {
+  AUDIT_RULE_IDS,
+  HN_SHOW_TITLE_HYPE_CONSTRAINT,
+  HN_SHOW_TITLE_LENGTH_CONSTRAINT,
+} from "./rules.js";
 
 type HookSet = readonly [string, string, string, string, string];
 
@@ -171,14 +176,14 @@ const PLAYBOOKS: Record<PlatformId, PlatformPlaybook> = {
     rhythm: [
       "Plain text. No markdown headings, bold, emoji, or marketing bullets.",
       "Short paragraphs separated by blank lines; lowercase is native.",
-      "Show HN title: `Show HN: <name> – <one plain sentence>`. 80 characters maximum.",
+      HN_SHOW_TITLE_LENGTH_CONSTRAINT,
       "Lead with what it does and what the reader can do right now, then why you built it.",
       "Numbers need a denominator, a method, and the hardware or workload.",
     ],
     taboos: [
       "A Show HN that is a landing page, waitlist, or signup wall instead of a usable thing.",
       "Asking for upvotes or rallying a voting ring.",
-      "Marketing adjectives, growth jargon, and a press-release tone.",
+      HN_SHOW_TITLE_HYPE_CONSTRAINT,
       "Reposting a link because the first submission did not get traction.",
       "Undisclosed affiliation or arguing with critics instead of answering the technical point.",
     ],
@@ -408,6 +413,25 @@ const NOTES = [
   "Never invent a number, customer, or anecdote to make a hook land.",
 ];
 
+/**
+ * Playbook lines that are also enforced by `audit_social_post`. The shared rule id is the
+ * bridge: the same string appears on the constraint entry here and on the audit issue.
+ */
+const PLAYBOOK_RULE_CONSTRAINTS: Partial<Record<PlatformId, readonly PlaybookRuleConstraint[]>> = {
+  hackernews: [
+    {
+      ruleId: AUDIT_RULE_IDS.hnShowTitleLength,
+      section: "formattingRhythm",
+      text: HN_SHOW_TITLE_LENGTH_CONSTRAINT,
+    },
+    {
+      ruleId: AUDIT_RULE_IDS.hnShowTitleHype,
+      section: "communityTaboos",
+      text: HN_SHOW_TITLE_HYPE_CONSTRAINT,
+    },
+  ],
+};
+
 export function getPlaybook(platform: PlatformId, postType: PostType): Playbook {
   const entry = PLAYBOOKS[platform];
   const hooks = entry.hooks[postType];
@@ -418,6 +442,7 @@ export function getPlaybook(platform: PlatformId, postType: PostType): Playbook 
     narrativeStructure: entry.structures[postType],
     formattingRhythm: entry.rhythm,
     communityTaboos: entry.taboos,
+    ruleConstraints: [...(PLAYBOOK_RULE_CONSTRAINTS[platform] ?? [])],
     hooks: [...hooks],
     notes: NOTES,
   };

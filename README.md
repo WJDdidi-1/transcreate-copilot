@@ -125,7 +125,7 @@ if a real directory is already there, it moves it to `transcreate-social.backup.
 The zero-config path. No clone, no build, no key. It downloads
 `@transcreate/mcp-server` from npm and starts the stdio server.
 
-> **Once published:** this path needs `@transcreate/mcp-server@0.2.1` to be on npm. Before the
+> **Once published:** this path needs `@transcreate/mcp-server@0.2.2` to be on npm. Before the
 > release is published, use Way B.
 
 **Claude Code**
@@ -237,8 +237,12 @@ load persona + playbook
   `pass` is true and the score is 80+. Return the final audit summary and any residual warning.
 
 `pass` is `false` whenever any **critical** issue exists, regardless of score. The score threshold
-is 60: a draft with no critical issues but a score below 60 still fails. Critical issues cost 30
-points, warnings 8, info 2.
+is 60: a draft with no critical issues but a score below 60 still fails. Critical issues cost 20
+points, warnings 6, info 0. Two small adjustments follow: specificity (numbers, technical nouns, and
+action verbs minus vague filler, −14…+6) and sentence variety (length spread and distinct openers,
+−6…+4), clamped to 0–100. A clean but generic draft lands around 80–92; a dense, specific,
+issue-free draft reaches 95–100. Clichés inside double quotes, inline code, or Markdown blockquotes
+are quoted examples: they are reported as `info` with `quoted: true` and cost no score.
 
 ## MCP tool contracts
 
@@ -256,7 +260,7 @@ Output shape:
 
 ```json
 {
-  "score": 70,
+  "score": 84,
   "pass": false,
   "issues": [
     {
@@ -268,7 +272,7 @@ Output shape:
       "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped."
     }
   ],
-  "summary": "Reddit: 70/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
+  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
 }
 ```
 
@@ -297,6 +301,10 @@ Output shape:
   "narrativeStructure": ["Title: Show HN + name + one literal sentence…", "…"],
   "formattingRhythm": ["Plain text. No markdown headings, bold, emoji…", "…"],
   "communityTaboos": ["A Show HN that is a landing page, waitlist, or signup wall…", "…"],
+  "ruleConstraints": [
+    { "ruleId": "hn-show-title-length", "section": "formattingRhythm", "text": "Show HN title: … 80 characters maximum." },
+    { "ruleId": "hn-show-title-hype", "section": "communityTaboos", "text": "No marketing adjectives in a Show HN title…" }
+  ],
   "hooks": ["Show HN: I built a deterministic linter for launch copy", "…exactly five…"],
   "notes": ["Community-specific rules override this playbook…", "…"]
 }
@@ -324,16 +332,20 @@ Output shape:
   "subtextSignals": ["Hedging (“imo”) may be politeness…", "…"],
   "slang": [{ "term": "ELI5", "meaning": "explain like I'm five", "nuance": "…", "kind": "abbreviation", "occurrences": 1 }],
   "sarcasm": [{ "marker": "/s", "reading": "…", "caution": "…" }],
+  "objections": [{ "id": "prompt-wrapper", "quote": "…", "premise": "the product is only a prompt or API wrapper…", "replyHint": "Name the deterministic mechanism…" }],
   "culturalCues": ["Reddit: …", "…"],
-  "replyAngles": [{ "label": "Low-risk acknowledgement", "stance": "low-risk", "text": "…", "whyItWorks": "…", "fillIn": "…" }],
+  "replyAngles": [{ "label": "Answer the technical objection first", "stance": "low-risk", "text": "…", "whyItWorks": "…", "fillIn": "…" }],
   "cautions": ["The dictionary gives the usual meaning, not this thread's meaning…", "…"],
   "framework": ["Vibe: …", "Subtext: …", "Slang: …", "Cultural cues: …", "Reply angles: …", "Cautions: …"]
 }
 ```
 
 The dictionary covers HN, Reddit, X, Product Hunt, Dev.to, and common Chinese forum slang, plus
-sarcasm markers. It returns a scaffold and detected signals; the host agent (or the human) fills in
-the final reading.
+sarcasm markers. Technical objections come back as `{ id, quote, premise, replyHint }` when the text
+challenges the product's premise (prompt wrapper, no demand, reinventing the wheel, no moat), and the
+first reply angle answers the first objection. `vibeSignals` is mutually consistent: if a sarcasm or
+emphasis marker fires, the neutral fallback is omitted. It returns a scaffold and detected signals;
+the host agent (or the human) fills in the final reading.
 
 ### 4. `manage_creator_persona`
 
@@ -405,7 +417,7 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **249 tests** (core 119, MCP server 45, quota router 30, growth agent 55; the Skill
+Current suite: **269 tests** (core 119, MCP server 65, quota router 30, growth agent 55; the Skill
 is prose-only).
 
 ## Why the extension was archived
@@ -419,13 +431,13 @@ for history and is not installed, typechecked, tested, or built.
 ## Launch checklist
 
 - [ ] `pnpm -r typecheck && pnpm -r test && pnpm -r build` green on Node 22 and Node 24.
-- [ ] Tag `v0.2.1` and publish release notes that mark the extension archived.
+- [ ] Tag `v0.2.2` and publish release notes that mark the extension archived.
 - [ ] Verify `npx -y @transcreate/mcp-server` and the OpenCode/Cursor configs on a clean machine.
 - [ ] Record a 30-second demo: Chinese draft → ordinary translation → audit fail → native rewrite →
       audit pass.
 - [ ] Add GitHub topics: `mcp`, `model-context-protocol`, `agent-skill`, `transcreation`,
       `reddit`, `hacker-news`, `developer-marketing`.
-- [ ] Publish `@transcreate/mcp-server@0.2.1` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
+- [ ] Publish `@transcreate/mcp-server@0.2.2` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
       `npm pack` has been smoke-tested) and confirm the npx handshake.
 - [ ] Add issue templates and a `good first issue` for new platform rules.
 - [ ] Run the tool on this repository's own launch post and publish the audit result.

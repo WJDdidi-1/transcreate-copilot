@@ -4,7 +4,7 @@ Two ways to run the server. Pick one per host.
 
 ## Way A: npx (recommended, once published)
 
-No clone, no build. These files need `@transcreate/mcp-server@0.2.1` to be published to npm; before
+No clone, no build. These files need `@transcreate/mcp-server@0.2.2` to be published to npm; before
 that, use Way B.
 
 | Host | File to copy | Where it goes |

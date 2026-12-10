@@ -1,7 +1,8 @@
 import { getPlatformById } from "@transcreate/core";
-import type { PlatformId, ReplyAngle, VibeInput, VibeResult } from "../types.js";
+import type { Objection, PlatformId, ReplyAngle, SarcasmHit, VibeInput, VibeResult } from "../types.js";
 import { vibeInputSchema, vibeResultSchema } from "../types.js";
 import { detectSarcasm, detectSlang } from "../data/slang.js";
+import { detectObjections } from "../data/objections.js";
 import { findAll, wordCount } from "../lib/text.js";
 
 const HEDGE_PATTERN =
@@ -25,6 +26,14 @@ const WE_PATTERN = /\b(?:we|our|us)\b/giu;
 const YOU_PATTERN = /\b(?:you|your)\b/giu;
 const EMOJI_PATTERN = /\p{Extended_Pictographic}/gu;
 
+/** `!!`, `?!`, `??`, and similar doubles read as disbelief or intensity, not neutral prose. */
+const EMPHATIC_PUNCTUATION_PATTERN = /!!|\?!|\?\?|!{2,}/gu;
+const CAPS_WORD_PATTERN = /\b[A-Z]{3,}\b/g;
+
+/** A rhetorical challenge to the premise, distinct from a neutral information request. */
+const CHALLENGE_PATTERN =
+  /\b(?:sure|yeah|right|ok|okay),?\s+because\b|\bbecause (?:that|it) (?:always|never) works\b|\bwhat could (?:possibly )?go wrong\b|\bwho could have (?:guessed|predicted)\b|\b(?:and|so) you think [^.!?\n]{0,80}\?|\btell me again how\b/giu;
+
 function has(text: string, pattern: RegExp): boolean {
   return findAll(text, pattern).length > 0;
 }
@@ -33,7 +42,7 @@ function count(text: string, pattern: RegExp): number {
   return findAll(text, pattern).length;
 }
 
-function vibeSignals(text: string): string[] {
+function vibeSignals(text: string, sarcasm: readonly SarcasmHit[]): string[] {
   const signals: string[] = [];
   const questions = count(text, QUESTION_PATTERN);
   const exclamations = count(text, EXCLAMATION_PATTERN);
@@ -44,9 +53,28 @@ function vibeSignals(text: string): string[] {
   const firstPerson = count(text, FIRST_PERSON_PATTERN);
   const we = count(text, WE_PATTERN);
   const you = count(text, YOU_PATTERN);
+  const emphatic = count(text, EMPHATIC_PUNCTUATION_PATTERN);
+  const challenge = findAll(text, CHALLENGE_PATTERN);
 
+  // Sarcasm is a real signal, not a footnote. It goes first and suppresses the
+  // “no strong tone marker” fallback so the output never contradicts itself.
+  if (sarcasm.length > 0) {
+    signals.push(
+      `Sarcasm marker(s): ${sarcasm.map((entry) => entry.marker).join(", ")}. The literal sentence is not the message.`,
+    );
+  }
   if (exclamations >= 2 || count(text, EXCITEMENT_PATTERN) >= 2) {
     signals.push(`High emotional temperature: ${exclamations} exclamation mark(s) and enthusiasm language.`);
+  }
+  if (emphatic > 0) {
+    signals.push(
+      `Emphatic punctuation (“!!” or “?!”) appears ${emphatic === 1 ? "once" : `${emphatic} times`}; read it as disbelief or intensity, not a neutral statement.`,
+    );
+  }
+  if (challenge.length > 0) {
+    signals.push(
+      `Challenge pattern: “${challenge[0]!.value.trim()}”. The writer is questioning the premise, not asking for information.`,
+    );
   }
   if (questions >= 2) {
     signals.push(`Probing tone: ${questions} question marks; the writer is soliciting a response.`);
@@ -72,8 +100,16 @@ function vibeSignals(text: string): string[] {
   if (emojis >= 3) {
     signals.push(`Informal signal: ${emojis} emoji.`);
   }
-  if (count(text, /\b[A-Z]{5,}\b/g) >= 3) {
-    signals.push("Shouted emphasis: multiple all-caps words.");
+  const capsWords = findAll(text, CAPS_WORD_PATTERN);
+  const allWords = text.match(/[A-Za-z][A-Za-z'’-]*/g) ?? [];
+  const capsShare = allWords.length > 0 ? capsWords.length / allWords.length : 0;
+  if (capsWords.length >= 2 && capsShare >= 0.3) {
+    signals.push(
+      `Shouted emphasis: ${capsWords.length} all-caps word(s) (${capsWords
+        .slice(0, 4)
+        .map((match) => `“${match.value}”`)
+        .join(", ")}).`,
+    );
   }
   if (words(text) > 500) {
     signals.push("Long-form context: the post is over 500 words; the argument may be in the middle, not the opening.");
@@ -202,7 +238,11 @@ function culturalCues(text: string, platform: PlatformId): string[] {
   return cues;
 }
 
-function replyAngles(platform: PlatformId, context: { sarcasm: boolean; hostile: boolean }): ReplyAngle[] {
+function replyAngles(
+  platform: PlatformId,
+  context: { sarcasm: boolean; hostile: boolean },
+  objections: readonly Objection[],
+): ReplyAngle[] {
   const register: Record<PlatformId, { opener: string; close: string }> = {
     reddit: {
       opener: "Honest question, not a gotcha:",
@@ -229,7 +269,7 @@ function replyAngles(platform: PlatformId, context: { sarcasm: boolean; hostile:
   const preface = context.sarcasm ? "Acknowledge the joke once, then answer the point. " : "";
   const caution = context.hostile ? "Do not match the hostility. " : "";
 
-  return [
+  const angles: ReplyAngle[] = [
     {
       label: "Low-risk acknowledgement",
       stance: "low-risk",
@@ -255,6 +295,20 @@ function replyAngles(platform: PlatformId, context: { sarcasm: boolean; hostile:
       fillIn: "Only use this if you have a real counterexample. A contrarian reply without evidence is noise.",
     },
   ];
+
+  const firstObjection = objections[0];
+  if (firstObjection) {
+    // Lead with the angle that answers the thread's technical objection; general angles follow.
+    angles[0] = {
+      label: "Answer the technical objection first",
+      stance: "low-risk",
+      text: `${preface}The fair part of “${firstObjection.quote}” is worth conceding. The assumption to test is that ${firstObjection.premise}. In my case {the concrete mechanism, data, or measurement that the objection misses}. ${entry.close}`,
+      whyItWorks: `The thread's first technical objection is that ${firstObjection.premise}. Answering that premise before defending the product keeps the reply on evidence instead of tone.`,
+      fillIn: `${firstObjection.replyHint} Replace the placeholder with a real mechanism, number, or limitation; do not invent one.`,
+    };
+  }
+
+  return angles;
 }
 
 function cautions(
@@ -305,12 +359,8 @@ export function decodeThreadVibe(input: VibeInput): VibeResult {
   const rule = getPlatformById(parsed.platform);
   const slang = detectSlang(parsed.foreignText, parsed.platform);
   const sarcasm = detectSarcasm(parsed.foreignText, parsed.platform);
-  const vibeSignalList = vibeSignals(parsed.foreignText);
-  if (sarcasm.length > 0) {
-    vibeSignalList.unshift(
-      `Sarcasm marker(s): ${sarcasm.map((entry) => entry.marker).join(", ")}. The emotional temperature is not literal.`,
-    );
-  }
+  const objections = detectObjections(parsed.foreignText);
+  const vibeSignalList = vibeSignals(parsed.foreignText, sarcasm);
   const subtextSignalList = subtextSignals(parsed.foreignText, parsed.platform);
   const hostileCount = count(parsed.foreignText, HOSTILE_PATTERN);
   const hedgeCount = count(parsed.foreignText, HEDGE_PATTERN);
@@ -326,8 +376,9 @@ export function decodeThreadVibe(input: VibeInput): VibeResult {
     subtextSignals: subtextSignalList,
     slang,
     sarcasm,
+    objections,
     culturalCues: culturalCues(parsed.foreignText, parsed.platform),
-    replyAngles: replyAngles(parsed.platform, context),
+    replyAngles: replyAngles(parsed.platform, context, objections),
     cautions: cautions(parsed.platform, {
       sarcasm: sarcasm.length,
       hostile: hostileCount,

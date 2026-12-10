@@ -25,6 +25,8 @@ export const auditIssueSchema = z.object({
   excerpt: z.string(),
   index: z.number().int().min(0),
   suggestion: z.string().min(1),
+  /** True when the match sits inside a quoted, inline-code, or blockquote example. */
+  quoted: z.boolean().optional(),
 });
 
 export type AuditIssue = z.infer<typeof auditIssueSchema>;
@@ -55,6 +57,15 @@ export const playbookInputSchema = z.object({
 
 export type PlaybookInput = z.infer<typeof playbookInputSchema>;
 
+export const playbookRuleConstraintSchema = z.object({
+  /** The same id that `audit_social_post` reports when the rule fails. */
+  ruleId: z.string().min(1),
+  section: z.enum(["narrativeStructure", "formattingRhythm", "communityTaboos"]),
+  text: z.string().min(1),
+});
+
+export type PlaybookRuleConstraint = z.infer<typeof playbookRuleConstraintSchema>;
+
 export const playbookSchema = z.object({
   platform: platformIdSchema,
   platformName: z.string().min(1),
@@ -62,6 +73,8 @@ export const playbookSchema = z.object({
   narrativeStructure: z.array(z.string().min(1)).min(3),
   formattingRhythm: z.array(z.string().min(1)).min(3),
   communityTaboos: z.array(z.string().min(1)).min(3),
+  /** Constraints that also exist as audit rules, carrying the shared rule id. */
+  ruleConstraints: z.array(playbookRuleConstraintSchema),
   hooks: z.array(z.string().min(1)).length(5),
   notes: z.array(z.string().min(1)),
 });
@@ -106,6 +119,19 @@ export const replyAngleSchema = z.object({
 
 export type ReplyAngle = z.infer<typeof replyAngleSchema>;
 
+export const objectionSchema = z.object({
+  /** Stable slug for the technical assumption being challenged. */
+  id: z.string().min(1),
+  /** The excerpt that carries the objection. */
+  quote: z.string().min(1),
+  /** What the writer assumes is wrong with the product, stated plainly. */
+  premise: z.string().min(1),
+  /** What a useful reply must address before anything else. */
+  replyHint: z.string().min(1),
+});
+
+export type Objection = z.infer<typeof objectionSchema>;
+
 export const vibeResultSchema = z.object({
   platform: platformIdSchema,
   platformName: z.string().min(1),
@@ -115,6 +141,7 @@ export const vibeResultSchema = z.object({
   subtextSignals: z.array(z.string().min(1)),
   slang: z.array(slangHitSchema),
   sarcasm: z.array(sarcasmHitSchema),
+  objections: z.array(objectionSchema),
   culturalCues: z.array(z.string().min(1)),
   replyAngles: z.array(replyAngleSchema).length(3),
   cautions: z.array(z.string().min(1)),
