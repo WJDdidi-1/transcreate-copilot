@@ -24,9 +24,14 @@ export interface EngineSuccess<T> {
   data: T;
 }
 
+/** Typed failure codes the router can preserve for the UI. */
+export type EngineFailureCode = "garbled";
+
 export interface EngineFailure {
   ok: false;
   reason: string;
+  /** Present when the engine produced output that must never reach a field. */
+  code?: EngineFailureCode;
 }
 
 export type EngineAttemptResult<T> = EngineSuccess<T> | EngineFailure;
@@ -50,6 +55,8 @@ export type SilentRouteResult<T> =
   | {
       ok: false;
       notes: string[];
+      /** `garbled` when a local engine's output was rejected, not a network error. */
+      code?: EngineFailureCode;
     };
 
 /**
@@ -60,6 +67,7 @@ export async function routeSilently<T>(
   attempts: readonly EngineAttempt<T>[],
 ): Promise<SilentRouteResult<T>> {
   const notes: string[] = [];
+  let code: EngineFailureCode | undefined;
   const byEngine = new Map(attempts.map((attempt) => [attempt.engine, attempt]));
 
   for (const engine of SILENT_ENGINE_ORDER) {
@@ -87,10 +95,13 @@ export async function routeSilently<T>(
     if (result.ok) {
       return { ok: true, engine, data: result.data, notes };
     }
+    if (result.code) {
+      code = result.code;
+    }
     notes.push(result.reason);
   }
 
-  return { ok: false, notes };
+  return code ? { ok: false, notes, code } : { ok: false, notes };
 }
 
 /** Engines that are available, in priority order. Used by settings and popup. */

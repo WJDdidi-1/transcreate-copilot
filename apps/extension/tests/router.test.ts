@@ -106,4 +106,25 @@ describe("silent routing", () => {
     expect(outcome.notes).toEqual(["nope", "nope"]);
     expect(run).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps the typed garbled code so the UI can tell it from a network error", async () => {
+    const outcome = await routeSilently<string>([
+      {
+        engine: "custom",
+        available: true,
+        run: async () => ({ ok: false, reason: "network down" }),
+      },
+      {
+        engine: "local-model",
+        available: true,
+        run: async () => ({ ok: false, reason: "output looks broken", code: "garbled" }),
+      },
+    ]);
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.code).toBe("garbled");
+      expect(outcome.notes).toEqual(["network down", "output looks broken"]);
+    }
+  });
 });

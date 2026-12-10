@@ -615,7 +615,13 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     setFeedback(null);
     const response = await sendBackground({ type: "localmodel:test" });
     if (!response.ok) {
-      setLocalTest({ running: false, error: feedbackText(response.error) });
+      setLocalTest({
+        running: false,
+        error:
+          response.error.kind === "garbled"
+            ? t("error.garbledOutput")
+            : feedbackText(response.error),
+      });
       return;
     }
     setLocalTest({ running: false, result: response.data });
@@ -1376,6 +1382,10 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
               }
               tone={!localStatus.supported ? "off" : localStatus.downloaded ? "ready" : "partial"}
             >
+              <p className="rounded-lg border border-amber-300/20 bg-amber-300/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-amber-100/90">
+                {t("settings.localModel.cacheWarning")}
+              </p>
+
               <p className="text-[10.5px] leading-relaxed text-slate-500">
                 {t("settings.localModel.detail")}
               </p>

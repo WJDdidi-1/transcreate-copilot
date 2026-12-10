@@ -29,7 +29,7 @@ export interface LlmTestConfig {
 }
 
 export interface BackgroundError {
-  kind: LlmErrorKind | "unsupported" | "unknown";
+  kind: LlmErrorKind | "unsupported" | "unknown" | "garbled";
   message: string;
   status?: number;
   details?: string;

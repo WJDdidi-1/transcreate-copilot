@@ -22,7 +22,7 @@ interface ChromeLike {
 
 export type OffscreenResponse<T> =
   | { ok: true; data: T }
-  | { ok: false; error: { message: string } };
+  | { ok: false; error: { message: string; code?: "garbled" | "unknown" } };
 
 function offscreenApi(): OffscreenApi | undefined {
   const fromBrowser = (browser as unknown as { offscreen?: OffscreenApi }).offscreen;

@@ -72,6 +72,9 @@ function errorText(t: TFunction, state: InlineState): string {
   if (state.error === "inline.failed") {
     return t("inline.failed");
   }
+  if (state.error === "inline.garbled") {
+    return t("error.garbledOutput");
+  }
   return state.error || t("inline.failed");
 }
 

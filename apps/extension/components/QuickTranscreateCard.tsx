@@ -1,4 +1,5 @@
 import {
+  isGarbledOutput,
   languageEnglishName,
   resolveNativeLanguage,
   type PlatformId,
@@ -105,15 +106,35 @@ export function QuickTranscreateCard({
     setGenerating(false);
 
     if (!response.ok) {
-      setNotice({ kind: "error", message: describeError(response.error) });
+      setNotice({
+        kind: "error",
+        message:
+          response.error.kind === "garbled"
+            ? t("error.garbledOutput")
+            : describeError(response.error),
+      });
       return;
     }
     if (response.data.kind === "error") {
-      setNotice({ kind: "error", message: response.data.reason });
+      setNotice({
+        kind: "error",
+        message:
+          response.data.code === "garbled" ? t("error.garbledOutput") : response.data.reason,
+      });
       return;
     }
 
-    setResult(response.data.data);
+    // Show only variants that pass the garbled-output guard; if none survive,
+    // keep the draft visible and present the recovery hint instead.
+    const safeVariants = response.data.data.variants.filter(
+      (variant) => !isGarbledOutput(variant.text),
+    );
+    if (safeVariants.length === 0) {
+      setNotice({ kind: "error", message: t("error.garbledOutput") });
+      return;
+    }
+
+    setResult({ ...response.data.data, variants: safeVariants });
     setEngine(response.data.engine);
   }
 

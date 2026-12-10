@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { GARBLED_OUTPUT_NOTICE, isGarbledOutput } from "@transcreate/core";
 import type {
   LocalModelCacheClearResult,
   LocalModelProgress,
@@ -40,7 +41,7 @@ type TextGenerator = ((
 interface LoadedGenerator {
   generator: TextGenerator;
   device: LocalModelDevice;
-  /** The forced 4-bit dtype passed to `pipeline()` for this backend. */
+  /** The q8 dtype passed to `pipeline()` for this backend. */
   dtype: LocalModelDtype;
   modelId: string;
   /** Releases the pipeline's execution provider and buffers. */
@@ -52,6 +53,38 @@ const DEFAULT_MODEL_ID = DEFAULT_LOCAL_MODEL_ID;
 const OFFSCREEN_TARGET = "offscreen";
 const TEST_PROMPT =
   "Reply with one short, friendly sentence that confirms the local model is working.";
+
+/**
+ * Decoding options that keep a 0.5B chat model on-topic. `return_full_text` is
+ * false so only the assistant continuation is returned, and the low temperature
+ * plus repetition penalty stop the small model from drifting into symbol noise.
+ */
+const GENERATION_OPTIONS = {
+  max_new_tokens: 256,
+  do_sample: true,
+  temperature: 0.4,
+  top_p: 0.9,
+  repetition_penalty: 1.15,
+  return_full_text: false,
+} as const;
+
+interface OffscreenError {
+  message: string;
+  /** Lets callers tell unusable model output from a network/runtime failure. */
+  code?: "garbled" | "unknown";
+}
+
+function garbledError(): Error & { code: "garbled" } {
+  return Object.assign(new Error(GARBLED_OUTPUT_NOTICE), { code: "garbled" as const });
+}
+
+function errorCode(error: unknown): "garbled" | "unknown" {
+  return typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "garbled"
+    ? "garbled"
+    : "unknown";
+}
 
 /**
  * One slot owns the live pipeline. Keeping the promise and its model id beside
@@ -164,10 +197,10 @@ async function createGenerator(
   modelId: string,
   device: LocalModelDevice,
 ): Promise<LoadedGenerator> {
-  // `pipelineOptions` is the single source of truth: an explicit q4f16 on
-  // WebGPU, q4 on WASM, and an assertion that refuses fp32/auto. Omitting
-  // `dtype` here would silently load multi-GB fp32 weights and abort with
-  // `std::bad_alloc`.
+  // `pipelineOptions` is the single source of truth: an explicit q8 on both
+  // WASM and WebGPU, and an assertion that refuses q4/q4f16/fp32/auto.
+  // Omitting `dtype` here would silently load multi-GB fp32 weights and abort
+  // with `std::bad_alloc`; q4 overflows to NaN logits on the 0.5B model.
   const { device: resolvedDevice, dtype } = pipelineOptions(device);
   const generator = (await transformers.pipeline("text-generation", modelId, {
     device: resolvedDevice,
@@ -184,9 +217,9 @@ async function createGenerator(
 }
 
 /**
- * Load the pipeline, trying WebGPU first and falling back to a single WASM
- * attempt. `forcedDevice` is used for the retry after an execution failure so
- * the session sticks to the device that actually works.
+ * Load the pipeline, trying WASM first and falling back to a single WebGPU
+ * attempt when an adapter exists. `forcedDevice` is used for the retry after
+ * an execution failure so the session sticks to the device that works.
  *
  * A live pipeline for the same model is reused, so repeated test clicks and
  * rewrites never allocate a second copy of the weights.
@@ -285,12 +318,11 @@ async function loadGenerator(
   }
 }
 
-/** Run one generation, retrying once on WASM when a WebGPU run throws. */
+/** Run one chat generation, retrying once on WebGPU when WASM throws. */
 async function runGeneration(
   modelId: string,
   system: string,
   user: string,
-  maxNewTokens: number,
 ): Promise<{ text: string; device: LocalModelDevice; dtype: LocalModelDtype }> {
   let entry = await loadGenerator(modelId);
   publish({
@@ -307,20 +339,14 @@ async function runGeneration(
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      {
-        max_new_tokens: maxNewTokens,
-        do_sample: true,
-        temperature: 0.7,
-        top_p: 0.9,
-        repetition_penalty: 1.05,
-      },
+      GENERATION_OPTIONS,
     );
 
   let output: unknown;
   try {
     output = await run(entry);
   } catch (error) {
-    const fallback = fallbackDevice(entry.device);
+    const fallback = fallbackDevice(entry.device, await hasWebGpu());
     if (!fallback) {
       throw error;
     }
@@ -333,9 +359,9 @@ async function runGeneration(
         error instanceof Error ? error.message : String(error)
       }`,
     });
-    // Release the failed WebGPU pipeline (its execution provider, buffers and
-    // cached promise) before the WASM pipeline allocates anything. Without
-    // this, both copies of the weights are resident at the same time.
+    // Release the failed pipeline (its execution provider, buffers and cached
+    // promise) before the fallback pipeline allocates anything. Without this,
+    // both copies of the weights are resident at the same time.
     await releasePipeline(slot);
     entry = await loadGenerator(modelId, fallback);
     publish({
@@ -421,6 +447,9 @@ async function clearModelCache(): Promise<LocalModelCacheClearResult> {
         `Could not list caches: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+    // Deleting the whole `transformers-cache` (and any variant name) removes
+    // the q8 weights together with every legacy q4/q4f16 artifact from older
+    // builds, so a stale half-precision export can never be reused.
     for (const name of names) {
       try {
         if (await caches.delete(name)) {
@@ -480,11 +509,10 @@ interface OffscreenMessage {
   modelId?: unknown;
   system?: unknown;
   user?: unknown;
-  maxNewTokens?: unknown;
 }
 
 async function handle(message: OffscreenMessage): Promise<
-  { ok: true; data: unknown } | { ok: false; error: { message: string } }
+  { ok: true; data: unknown } | { ok: false; error: OffscreenError }
 > {
   const modelId =
     typeof message.modelId === "string" && message.modelId.trim()
@@ -504,15 +532,18 @@ async function handle(message: OffscreenMessage): Promise<
       case "local-model:test": {
         // Prove an actual generation, not just that the weights are cached.
         // A live pipeline (and a live load promise) is reused, so repeated
-        // clicks do not allocate the model again.
+        // clicks do not allocate the model again. A garbled answer is reported
+        // as a typed error, never shown as a successful test.
         const started = performance.now();
         const cachedBefore = await isModelCached(modelId);
         const { text, device, dtype } = await runGeneration(
           modelId,
           "You are a concise assistant.",
           TEST_PROMPT,
-          24,
         );
+        if (isGarbledOutput(text)) {
+          throw garbledError();
+        }
         const result: LocalModelTestResult = {
           text,
           device,
@@ -534,9 +565,10 @@ async function handle(message: OffscreenMessage): Promise<
         if (!user.trim()) {
           return { ok: false, error: { message: "The local model received an empty prompt." } };
         }
-        const maxNewTokens =
-          typeof message.maxNewTokens === "number" ? message.maxNewTokens : 800;
-        const { text, device } = await runGeneration(modelId, system, user, maxNewTokens);
+        const { text, device } = await runGeneration(modelId, system, user);
+        if (isGarbledOutput(text)) {
+          throw garbledError();
+        }
         return { ok: true, data: { text, device } };
       }
 
@@ -546,7 +578,10 @@ async function handle(message: OffscreenMessage): Promise<
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     publish({ status: "error", stage: "error", message: lastError });
-    return { ok: false, error: { message: lastError } };
+    return {
+      ok: false,
+      error: { code: errorCode(error), message: lastError },
+    };
   }
 }
 
@@ -564,7 +599,10 @@ browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .catch((error: unknown) => {
       sendResponse({
         ok: false,
-        error: { message: error instanceof Error ? error.message : String(error) },
+        error: {
+          code: errorCode(error),
+          message: error instanceof Error ? error.message : String(error),
+        },
       });
     });
   return true;

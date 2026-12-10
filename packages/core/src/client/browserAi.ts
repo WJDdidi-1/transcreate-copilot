@@ -6,10 +6,9 @@ import {
   type TranscreateInput,
   type TranscreateResponse,
 } from "../prompts/transcreate.js";
+import { buildCompactRewritePrompt } from "../prompts/compact.js";
 import {
-  buildRewritePrompts,
   rewriteInputSchema,
-  rewriteResponseSchema,
   type RewriteInput,
   type RewriteResponse,
 } from "../prompts/rewrite.js";
@@ -20,6 +19,7 @@ import {
   type VibeCheckInput,
   type VibeCheckResponse,
 } from "../prompts/vibeCheck.js";
+import { GARBLED_OUTPUT_NOTICE, isGarbledOutput } from "../quality/garbled.js";
 import { parseModelJson } from "./json.js";
 
 /**
@@ -63,6 +63,7 @@ export type BrowserAiFailureCode =
   | "downloading"
   | "timeout"
   | "error"
+  | "garbled"
   | "invalid_json"
   | "invalid_shape";
 
@@ -209,12 +210,11 @@ export async function checkBrowserAiAvailability(
   return { availability: "unknown", message: statusMessage("unknown") };
 }
 
-async function runJsonPrompt<T>(
+async function runPromptText(
   api: BrowserAiModelApi,
   prompts: { system: string; user: string },
-  schema: z.ZodType<T>,
   timeoutMs: number,
-): Promise<BrowserAiResult<T>> {
+): Promise<{ ok: true; text: string } | BrowserAiFailure> {
   const status = await checkBrowserAiAvailability(api);
 
   if (status.availability === "unavailable") {
@@ -251,17 +251,7 @@ async function runJsonPrompt<T>(
       timeoutMs,
       `Chrome built-in AI did not answer within ${timeoutMs} ms.`,
     );
-
-    const parsed = parseModelJson(raw, schema);
-    if (!parsed.ok) {
-      return {
-        ok: false,
-        code: parsed.error.kind,
-        reason: `Chrome built-in AI returned unusable output: ${parsed.error.message}`,
-      };
-    }
-
-    return { ok: true, data: parsed.data };
+    return { ok: true, text: raw };
   } catch (error) {
     return {
       ok: false,
@@ -275,6 +265,32 @@ async function runJsonPrompt<T>(
       // Session teardown is best-effort.
     }
   }
+}
+
+async function runJsonPrompt<T>(
+  api: BrowserAiModelApi,
+  prompts: { system: string; user: string },
+  schema: z.ZodType<T>,
+  timeoutMs: number,
+): Promise<BrowserAiResult<T>> {
+  const rawResult = await runPromptText(api, prompts, timeoutMs);
+  if (!rawResult.ok) {
+    return rawResult;
+  }
+  if (isGarbledOutput(rawResult.text)) {
+    return { ok: false, code: "garbled", reason: GARBLED_OUTPUT_NOTICE };
+  }
+
+  const parsed = parseModelJson(rawResult.text, schema);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      code: parsed.error.kind,
+      reason: `Chrome built-in AI returned unusable output: ${parsed.error.message}`,
+    };
+  }
+
+  return { ok: true, data: parsed.data };
 }
 
 /** Run the transcreation prompt fully on-device with Chrome's built-in AI. */
@@ -308,7 +324,13 @@ export async function transcreateWithBrowserAi(
   );
 }
 
-/** Run the in-place rewrite prompt fully on-device with Chrome's built-in AI. */
+/**
+ * Run the compact in-place rewrite on-device with Chrome's built-in AI.
+ *
+ * Small models get the short plain-text prompt and return exactly one
+ * paragraph. Garbled output is rejected with a typed `garbled` failure instead
+ * of being treated as a successful rewrite.
+ */
 export async function rewriteWithBrowserAi(
   api: BrowserAiModelApi | undefined,
   input: RewriteInput,
@@ -331,12 +353,21 @@ export async function rewriteWithBrowserAi(
     };
   }
 
-  return runJsonPrompt(
+  const rawResult = await runPromptText(
     api,
-    buildRewritePrompts(parsed.data),
-    rewriteResponseSchema,
+    buildCompactRewritePrompt(parsed.data),
     options.timeoutMs ?? DEFAULT_BROWSER_AI_TIMEOUT_MS,
   );
+  if (!rawResult.ok) {
+    return rawResult;
+  }
+
+  const text = rawResult.text.trim();
+  if (isGarbledOutput(text)) {
+    return { ok: false, code: "garbled", reason: GARBLED_OUTPUT_NOTICE };
+  }
+
+  return { ok: true, data: { variants: [{ label: "Localized", text }] } };
 }
 
 /** Run the Vibe Check prompt fully on-device with Chrome's built-in AI. */

@@ -1,4 +1,5 @@
 import {
+  isGarbledOutput,
   languageNativeName,
   type PlatformRule,
   type TranscreateInput,
@@ -625,18 +626,29 @@ export default function ContentApp({ platform, controller, shadowHost }: Content
     }
 
     if (response.data.kind === "error") {
+      const garbled = response.data.code === "garbled";
       setError({
-        kind: "unknown",
-        message: response.data.reason,
+        kind: garbled ? "garbled" : "unknown",
+        message: garbled ? t("error.garbledOutput") : response.data.reason,
         details: response.data.notes.join("\n") || undefined,
       });
       return;
     }
 
-    setResult(response.data.data);
+    // Never show or auto-insert output the guard rejected, even if an engine
+    // returned it without flagging it. The draft stays exactly as typed.
+    const safeVariants = response.data.data.variants.filter(
+      (variant) => !isGarbledOutput(variant.text),
+    );
+    if (safeVariants.length === 0) {
+      setError({ kind: "garbled", message: t("error.garbledOutput") });
+      return;
+    }
+
+    setResult({ ...response.data.data, variants: safeVariants });
     setEngine(response.data.engine);
     if (settings.autoInsert) {
-      const first = response.data.data.variants[0];
+      const first = safeVariants[0];
       if (first && insertIntoFocusedEditable(first.text)) {
         flashNotice("success", t("drawer.notice.inserted"));
       }

@@ -71,6 +71,11 @@ export {
 } from "./prompts/rewrite.js";
 export type { RewriteInput, RewriteResponse, RewriteVariant } from "./prompts/rewrite.js";
 
+export { buildCompactRewritePrompt } from "./prompts/compact.js";
+export type { CompactRewritePrompt } from "./prompts/compact.js";
+
+export { GARBLED_OUTPUT_NOTICE, isGarbledOutput } from "./quality/garbled.js";
+
 export {
   DEFAULT_LANGUAGE,
   DEFAULT_UI_LANGUAGE,

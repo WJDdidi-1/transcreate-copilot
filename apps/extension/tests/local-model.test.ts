@@ -28,17 +28,15 @@ import {
 } from "../scripts/copy-onnx-assets.mjs";
 
 describe("local model device selection", () => {
-  it("prefers WebGPU and falls back to WASM once", () => {
-    expect(deviceOrder(true)).toEqual(["webgpu", "wasm"]);
-  });
-
-  it("uses only WASM when no WebGPU adapter exists", () => {
+  it("prefers WASM and only retries on WebGPU when an adapter exists", () => {
+    expect(deviceOrder(true)).toEqual(["wasm", "webgpu"]);
     expect(deviceOrder(false)).toEqual(["wasm"]);
   });
 
-  it("falls back from WebGPU to WASM, and from WASM to nothing", () => {
-    expect(fallbackDevice("webgpu")).toBe("wasm");
-    expect(fallbackDevice("wasm")).toBeNull();
+  it("falls back from WASM to WebGPU only with an adapter, and never from WebGPU", () => {
+    expect(fallbackDevice("wasm", true)).toBe("webgpu");
+    expect(fallbackDevice("wasm", false)).toBeNull();
+    expect(fallbackDevice("webgpu", true)).toBeNull();
   });
 
   it("labels the devices for status copy", () => {
@@ -47,35 +45,34 @@ describe("local model device selection", () => {
   });
 });
 
-describe("forced 4-bit dtype", () => {
-  it("uses q4f16 on WebGPU and q4 on WASM", () => {
-    expect(dtypeForDevice("webgpu")).toBe("q4f16");
-    expect(dtypeForDevice("wasm")).toBe("q4");
-    expect(DTYPE_BY_DEVICE).toEqual({ webgpu: "q4f16", wasm: "q4" });
+describe("forced q8 dtype", () => {
+  it("uses q8 on both WASM and WebGPU", () => {
+    expect(dtypeForDevice("webgpu")).toBe("q8");
+    expect(dtypeForDevice("wasm")).toBe("q8");
+    expect(DTYPE_BY_DEVICE).toEqual({ webgpu: "q8", wasm: "q8" });
   });
 
-  it("always passes an explicit quantized dtype to pipeline()", () => {
-    expect(pipelineOptions("webgpu")).toEqual({ device: "webgpu", dtype: "q4f16" });
-    expect(pipelineOptions("wasm")).toEqual({ device: "wasm", dtype: "q4" });
+  it("always passes an explicit q8 dtype to pipeline()", () => {
+    expect(pipelineOptions("webgpu")).toEqual({ device: "webgpu", dtype: "q8" });
+    expect(pipelineOptions("wasm")).toEqual({ device: "wasm", dtype: "q8" });
     for (const device of ["webgpu", "wasm"] as const) {
       const options = pipelineOptions(device);
-      expect(options.dtype).not.toBe("fp32");
+      expect(options.dtype).toBe("q8");
       expect(Object.values(DTYPE_BY_DEVICE)).toContain(options.dtype);
     }
   });
 
-  it("refuses fp32, auto and other unquantized dtypes", () => {
-    for (const bad of ["fp32", "fp16", "auto", "q8", "", undefined, null]) {
-      expect(() => assertQuantizedDtype(bad, "test")).toThrow(/4-bit dtype/);
+  it("refuses q4, q4f16, fp32 and auto", () => {
+    for (const bad of ["fp32", "fp16", "auto", "q4", "q4f16", "", undefined, null]) {
+      expect(() => assertQuantizedDtype(bad, "test")).toThrow(/q8/);
     }
-    expect(assertQuantizedDtype("q4f16")).toBe("q4f16");
-    expect(assertQuantizedDtype("q4")).toBe("q4");
+    expect(assertQuantizedDtype("q8")).toBe("q8");
   });
 
   it("labels the runtime with device and dtype", () => {
-    expect(deviceRuntimeLabel("webgpu")).toBe("WebGPU · q4f16");
-    expect(deviceRuntimeLabel("wasm")).toBe("WASM · q4");
-    expect(deviceRuntimeLabel("webgpu", "q4")).toBe("WebGPU · q4");
+    expect(deviceRuntimeLabel("webgpu")).toBe("WebGPU · q8");
+    expect(deviceRuntimeLabel("wasm")).toBe("WASM · q8");
+    expect(deviceRuntimeLabel("wasm", "q8")).toBe("WASM · q8");
   });
 });
 

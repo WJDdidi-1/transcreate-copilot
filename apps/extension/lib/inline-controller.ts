@@ -1,4 +1,5 @@
 import {
+  isGarbledOutput,
   languageEnglishName,
   type PlatformId,
   type PlatformRule,
@@ -469,7 +470,8 @@ export class InlineRewriteController {
     if (!response.ok) {
       this.setState({
         phase: "error",
-        error: describeError(response.error),
+        error:
+          response.error.kind === "garbled" ? "inline.garbled" : describeError(response.error),
         canUndo: true,
       });
       return;
@@ -478,19 +480,24 @@ export class InlineRewriteController {
     if (response.data.kind === "error") {
       this.setState({
         phase: "error",
-        error: response.data.reason,
+        error: response.data.code === "garbled" ? "inline.garbled" : response.data.reason,
         notes: response.data.notes,
         canUndo: true,
       });
       return;
     }
 
-    const variants = response.data.data.variants.map((variant) => variant.text).filter(Boolean);
+    // The guard runs before anything touches the composer: a garbled variant
+    // is dropped, and the field keeps the user's original draft untouched.
+    const variants = response.data.data.variants
+      .map((variant) => variant.text)
+      .filter((text) => text.length > 0 && !isGarbledOutput(text));
     const first = variants[0];
     if (!first) {
       this.setState({
         phase: "error",
-        error: "inline.failed",
+        error: "inline.garbled",
+        notes: response.data.notes,
         canUndo: true,
       });
       return;
@@ -536,7 +543,7 @@ export class InlineRewriteController {
   async selectVariant(index: number): Promise<void> {
     const field = this.field ?? lastTrackedEditable();
     const text = this.state.variants[index];
-    if (!field || !text) {
+    if (!field || !text || isGarbledOutput(text)) {
       return;
     }
     replaceEditableText(field, text);

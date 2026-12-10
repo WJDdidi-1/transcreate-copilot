@@ -2,18 +2,19 @@
  * Pure helpers for the offscreen ONNX model.
  *
  * The offscreen document has no COOP/COEP headers, so SharedArrayBuffer and
- * multi-threaded WASM are unavailable; `numThreads` stays at 1. WebGPU is
- * preferred, with a single wasm retry when the adapter or the execution fails.
+ * multi-threaded WASM are unavailable; `numThreads` stays at 1. WASM is the
+ * preferred backend: q8 weights are about 500 MB, so they fit without the
+ * 4 GB `std::bad_alloc` of fp32, and they do not reproduce the q4/q4f16
+ * half-precision overflow that turned the 0.5B model's logits into NaN and its
+ * output into `! " # $ % 0-9`. WebGPU is only a fallback and uses q8 too.
  *
- * Every backend is forced onto 4-bit weights: the fp32 ONNX exports are several
- * gigabytes and make onnxruntime abort with `std::bad_alloc` before the first
- * token is generated. `dtype` is therefore always derived here, never omitted.
+ * `dtype` is always derived here, never omitted.
  */
 
 export type LocalModelDevice = "webgpu" | "wasm";
 
-/** Only the two quantized dtypes accepted for local weights. */
-export type LocalModelDtype = "q4f16" | "q4";
+/** Only the quantized dtype accepted for local weights. */
+export type LocalModelDtype = "q8";
 
 /** Lighter default: 0.5B stays usable on machines where 1.5B runs out of memory. */
 export const DEFAULT_LOCAL_MODEL_ID = "onnx-community/Qwen2.5-0.5B-Instruct";
@@ -27,22 +28,31 @@ export const LOCAL_MODEL_PRESETS = [
 export type LocalModelPresetId = (typeof LOCAL_MODEL_PRESETS)[number]["id"];
 
 /**
- * Forced quantized dtype per backend. WebGPU can keep the fp16 activations of
- * q4f16; the WASM execution provider uses the plain q4 export on both devices.
+ * Quantized dtype per backend. Both use q8: WASM has no half-precision
+ * activation path, and WebGPU's q4f16 export is the one that overflowed.
  */
 export const DTYPE_BY_DEVICE: Readonly<Record<LocalModelDevice, LocalModelDtype>> = {
-  webgpu: "q4f16",
-  wasm: "q4",
+  webgpu: "q8",
+  wasm: "q8",
 };
 
-/** Devices to attempt in order, given whether a WebGPU adapter was found. */
+/**
+ * Devices to attempt in order, given whether a WebGPU adapter was found.
+ * WASM/q8 is the stable default; WebGPU is only tried after it fails.
+ */
 export function deviceOrder(webgpuAvailable: boolean): LocalModelDevice[] {
-  return webgpuAvailable ? ["webgpu", "wasm"] : ["wasm"];
+  return webgpuAvailable ? ["wasm", "webgpu"] : ["wasm"];
 }
 
-/** The device to retry with after `failed`, or null when there is no fallback. */
-export function fallbackDevice(failed: LocalModelDevice): LocalModelDevice | null {
-  return failed === "webgpu" ? "wasm" : null;
+/**
+ * The device to retry with after `failed`, or null when there is no fallback.
+ * WASM falls back to WebGPU only when this machine actually exposes an adapter.
+ */
+export function fallbackDevice(
+  failed: LocalModelDevice,
+  webgpuAvailable = true,
+): LocalModelDevice | null {
+  return failed === "wasm" && webgpuAvailable ? "webgpu" : null;
 }
 
 /** Short label used in status and test messages. */
@@ -56,14 +66,15 @@ export function dtypeForDevice(device: LocalModelDevice): LocalModelDtype {
 }
 
 /**
- * Guard against a future edit silently falling back to fp32/auto. `pipeline()`
- * defaults to fp32 when `dtype` is missing, which is exactly the
- * `std::bad_alloc` failure this extension had.
+ * Guard against a future edit silently falling back to fp32/auto or to the
+ * q4 exports that produced NaN logits. `pipeline()` defaults to fp32 when
+ * `dtype` is missing, which is exactly the `std::bad_alloc` failure this
+ * extension had.
  */
 export function assertQuantizedDtype(dtype: unknown, where = "pipeline"): LocalModelDtype {
-  if (dtype !== "q4f16" && dtype !== "q4") {
+  if (dtype !== "q8") {
     throw new Error(
-      `${where} must use a 4-bit dtype (q4f16 for WebGPU, q4 for WASM) because fp32 weights exhaust memory; refusing ${String(dtype)}.`,
+      `${where} must use q8 weights because q4/q4f16 overflow to NaN and fp32 exhausts memory; refusing ${String(dtype)}.`,
     );
   }
   return dtype;
@@ -83,7 +94,7 @@ export function pipelineOptions(device: LocalModelDevice): {
   };
 }
 
-/** `WebGPU · q4f16` / `WASM · q4`, used by status, progress and the test card. */
+/** `WASM · q8` / `WebGPU · q8`, used by status, progress and the test card. */
 export function deviceRuntimeLabel(
   device: LocalModelDevice,
   dtype?: LocalModelDtype,

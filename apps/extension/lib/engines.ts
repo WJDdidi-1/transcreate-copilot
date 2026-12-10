@@ -1,19 +1,18 @@
 import {
-  buildRewritePrompts,
-  buildTranscreatePrompts,
+  buildCompactRewritePrompt,
   buildVibeCheckPrompts,
   callRewrite,
   callTranscreate,
   callVibeCheck,
   checkBrowserAiAvailability,
   DEFAULT_OLLAMA_BASE_URL,
+  GARBLED_OUTPUT_NOTICE,
   getBrowserAiModel,
+  isGarbledOutput,
   listOllamaModels,
   parseModelJson,
-  rewriteResponseSchema,
   rewriteWithBrowserAi,
   resolveUiLanguage,
-  transcreateResponseSchema,
   transcreateWithBrowserAi,
   translate,
   vibeCheckResponseSchema,
@@ -21,7 +20,6 @@ import {
   type BrowserAiSession,
   type RewriteInput,
   type RewriteResponse,
-  type RewriteVariant,
   type TranscreateInput,
   type TranscreateResponse,
   type UiLanguageCode,
@@ -89,8 +87,11 @@ interface LocalGeneration {
 interface LocalPrompt {
   system: string;
   user: string;
-  maxNewTokens?: number;
 }
+
+type LocalGenerationResult =
+  | { ok: true; data: LocalGeneration }
+  | { ok: false; reason: string; code?: "garbled" };
 
 let lastLocalProgress: LocalModelProgress = { status: "idle", stage: "idle" };
 
@@ -102,32 +103,35 @@ export function setLastLocalProgress(progress: LocalModelProgress): void {
   lastLocalProgress = { ...progress };
 }
 
+/** Typed failure for output that must never be written into a field. */
+function garbledFailure(): { ok: false; reason: string; code: "garbled" } {
+  return { ok: false, reason: GARBLED_OUTPUT_NOTICE, code: "garbled" };
+}
+
 /** Generate raw text with the offscreen ONNX pipeline. */
 async function localGenerate(
   settings: ExtensionSettings,
   prompt: LocalPrompt,
-): Promise<{ ok: true; data: LocalGeneration } | { ok: false; reason: string }> {
+): Promise<LocalGenerationResult> {
   const response = await sendToOffscreen<LocalGeneration>({
     type: "local-model:generate",
     modelId: settings.localModelId,
     system: prompt.system,
     user: prompt.user,
-    maxNewTokens: prompt.maxNewTokens,
   });
   if (!response.ok) {
+    if (response.error.code === "garbled") {
+      return garbledFailure();
+    }
     return { ok: false, reason: `Local model unavailable: ${response.error.message}` };
   }
   if (!response.data.text.trim()) {
     return { ok: false, reason: "The local model returned an empty answer." };
   }
+  if (isGarbledOutput(response.data.text)) {
+    return garbledFailure();
+  }
   return { ok: true, data: response.data };
-}
-
-/** A plain-text local answer becomes one variant when strict JSON fails. */
-function looseRewriteResponse(raw: string): RewriteResponse {
-  const text = raw.replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
-  const variant: RewriteVariant = { label: "Localized", text };
-  return { variants: [variant] };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -234,7 +238,11 @@ export async function generateRewrite(
         const result = await rewriteWithBrowserAi(config.browserApi, input);
         return result.ok
           ? { ok: true, data: result.data }
-          : { ok: false, reason: result.reason };
+          : {
+              ok: false,
+              reason: result.reason,
+              code: result.code === "garbled" ? "garbled" : undefined,
+            };
       },
     },
     {
@@ -242,18 +250,17 @@ export async function generateRewrite(
       available: config.localAvailable,
       unavailableReason: "The offscreen document is not available in this browser.",
       run: async () => {
-        const generated = await localGenerate(settings, {
-          ...buildRewritePrompts(input),
-          maxNewTokens: 900,
-        });
+        const generated = await localGenerate(settings, buildCompactRewritePrompt(input));
         if (!generated.ok) {
           return generated;
         }
-        const parsed = parseModelJson(generated.data.text, rewriteResponseSchema);
-        if (parsed.ok) {
-          return { ok: true, data: parsed.data };
+        if (isGarbledOutput(generated.data.text)) {
+          return garbledFailure();
         }
-        return { ok: true, data: looseRewriteResponse(generated.data.text) };
+        return {
+          ok: true,
+          data: { variants: [{ label: "Localized", text: generated.data.text.trim() }] },
+        };
       },
     },
   ];
@@ -264,6 +271,7 @@ export async function generateRewrite(
       kind: "error",
       reason: translate(locale, "inline.offlineUnavailable"),
       notes: [...notes, ...outcome.notes],
+      code: outcome.code,
     };
   }
   return {
@@ -330,7 +338,11 @@ export async function generateTranscreate(
         const result = await transcreateWithBrowserAi(config.browserApi, input);
         return result.ok
           ? { ok: true, data: result.data }
-          : { ok: false, reason: result.reason };
+          : {
+              ok: false,
+              reason: result.reason,
+              code: result.code === "garbled" ? "garbled" : undefined,
+            };
       },
     },
     {
@@ -338,20 +350,29 @@ export async function generateTranscreate(
       available: config.localAvailable,
       unavailableReason: "The offscreen document is not available in this browser.",
       run: async () => {
-        const generated = await localGenerate(settings, {
-          ...buildTranscreatePrompts(input),
-          maxNewTokens: 1_200,
-        });
+        const generated = await localGenerate(settings, buildCompactRewritePrompt(input));
         if (!generated.ok) {
           return generated;
         }
-        const parsed = parseModelJson(generated.data.text, transcreateResponseSchema);
-        return parsed.ok
-          ? { ok: true, data: parsed.data }
-          : {
-              ok: false,
-              reason: `Local model returned unusable JSON: ${parsed.error.message}`,
-            };
+        if (isGarbledOutput(generated.data.text)) {
+          return garbledFailure();
+        }
+        // A 0.5B model cannot honor the three-variant JSON contract, so the
+        // drawer gets the compact prompt's single paragraph as one variant.
+        return {
+          ok: true,
+          data: {
+            variants: [
+              {
+                label: "On-device",
+                text: generated.data.text.trim(),
+                whyItWorks: `Rewritten locally for ${input.targetPlatform}.`,
+              },
+            ],
+            culturalWarnings: [],
+            detectedAiCliches: [],
+          },
+        };
       },
     },
   ];
@@ -362,6 +383,7 @@ export async function generateTranscreate(
       kind: "error",
       reason: translate(locale, "drawer.engineFailed"),
       notes: [...notes, ...outcome.notes],
+      code: outcome.code,
     };
   }
   return {
@@ -424,7 +446,11 @@ export async function generateVibeCheck(
         const result = await vibeCheckWithBrowserAi(config.browserApi, input);
         return result.ok
           ? { ok: true, data: result.data }
-          : { ok: false, reason: result.reason };
+          : {
+              ok: false,
+              reason: result.reason,
+              code: result.code === "garbled" ? "garbled" : undefined,
+            };
       },
     },
     {
@@ -432,12 +458,12 @@ export async function generateVibeCheck(
       available: config.localAvailable,
       unavailableReason: "The offscreen document is not available in this browser.",
       run: async () => {
-        const generated = await localGenerate(settings, {
-          ...buildVibeCheckPrompts(input),
-          maxNewTokens: 1_000,
-        });
+        const generated = await localGenerate(settings, buildVibeCheckPrompts(input));
         if (!generated.ok) {
           return generated;
+        }
+        if (isGarbledOutput(generated.data.text)) {
+          return garbledFailure();
         }
         const parsed = parseModelJson(generated.data.text, vibeCheckResponseSchema);
         return parsed.ok
@@ -456,6 +482,7 @@ export async function generateVibeCheck(
       kind: "error",
       reason: translate(locale, "drawer.engineFailed"),
       notes: [...notes, ...outcome.notes],
+      code: outcome.code,
     };
   }
   return {
@@ -542,7 +569,13 @@ export async function testLocalModel(
   });
   if (!response.ok) {
     lastLocalProgress = { status: "error", stage: "error", message: response.error.message };
-    return { ok: false, error: { kind: "unknown", message: response.error.message } };
+    return {
+      ok: false,
+      error: {
+        kind: response.error.code === "garbled" ? "garbled" : "unknown",
+        message: response.error.message,
+      },
+    };
   }
   lastLocalProgress = {
     status: "ready",
