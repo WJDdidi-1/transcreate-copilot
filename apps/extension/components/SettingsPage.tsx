@@ -9,6 +9,7 @@ import {
 } from "@transcreate/core";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { browser } from "wxt/browser";
+import { copyText } from "../lib/clipboard";
 import type {
   BrowserAiDownloadState,
   EngineStatus,
@@ -33,7 +34,13 @@ import {
   newProfileId,
   type ExtensionSettings,
 } from "../lib/settings";
-import { isSettingsSection, SETTINGS_SECTION_KEY, takeSettingsSection } from "../lib/navigation";
+import {
+  EXTENSION_SHORTCUTS_URL,
+  isSettingsSection,
+  openOptionsPage,
+  SETTINGS_SECTION_KEY,
+  takeSettingsSection,
+} from "../lib/navigation";
 import { parseShortcut, shortcutErrorKey, isValidShortcut } from "../lib/shortcut";
 import {
   createTriggerRule,
@@ -192,9 +199,12 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [detecting, setDetecting] = useState(false);
+  const [detectingBuiltIn, setDetectingBuiltIn] = useState(false);
   const [testingProfileId, setTestingProfileId] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [shortcutCopied, setShortcutCopied] = useState(false);
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
   const [ollamaModels, setOllamaModels] = useState<OllamaModel[]>([]);
   const [download, setDownload] = useState<BrowserAiDownloadState>({
@@ -227,6 +237,15 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
 
   /** The options page's own scroll container; the document itself never scrolls. */
   const optionsScrollRef = useRef<HTMLDivElement | null>(null);
+  const shortcutCopyTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shortcutCopyTimer.current !== null) {
+        window.clearTimeout(shortcutCopyTimer.current);
+      }
+    };
+  }, []);
 
   function applyDraft(profile: {
     id: string;
@@ -429,11 +448,14 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   function update<K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
     setFeedback(null);
+    setSaveState("idle");
   }
 
-  async function persist(next: ExtensionSettings): Promise<boolean> {
-    const response = await sendBackground({ type: "settings:save", settings: next });
+  async function persist(patch: Partial<ExtensionSettings>): Promise<boolean> {
+    setSaveState("saving");
+    const response = await sendBackground({ type: "settings:save", settings: patch });
     if (!response.ok) {
+      setSaveState("error");
       setFeedback({
         kind: "error",
         title: t("error.couldNotSave"),
@@ -443,7 +465,32 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     }
     setSettings(response.data);
     setShortcutInput(response.data.shortcut);
+    setSaveState("saved");
     return true;
+  }
+
+  async function copyShortcutsLink() {
+    const copied = await copyText(EXTENSION_SHORTCUTS_URL);
+    if (!copied) {
+      setFeedback({
+        kind: "error",
+        title: t("error.couldNotSave"),
+        detail: EXTENSION_SHORTCUTS_URL,
+      });
+      return;
+    }
+    setShortcutCopied(true);
+    if (shortcutCopyTimer.current !== null) {
+      window.clearTimeout(shortcutCopyTimer.current);
+    }
+    shortcutCopyTimer.current = window.setTimeout(() => setShortcutCopied(false), 1_600);
+  }
+
+  async function detectBrowserAi() {
+    setDetectingBuiltIn(true);
+    setFeedback(null);
+    await refreshStatus();
+    setDetectingBuiltIn(false);
   }
 
   async function detectOllamaModels(baseUrl: string) {
@@ -643,7 +690,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       activeProfileId: profile.id,
     };
     applyDraft(profile);
-    void persist(next).then((ok) => {
+    void persist({ apiProfiles: next.apiProfiles, activeProfileId: profile.id }).then((ok) => {
       if (ok) {
         setFeedback({ kind: "success", title: t("success.savedTitle") });
       }
@@ -662,13 +709,8 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     const profiles = exists
       ? settings.apiProfiles.map((candidate) => (candidate.id === profile.id ? profile : candidate))
       : [...settings.apiProfiles, profile];
-    const next: ExtensionSettings = {
-      ...settings,
-      apiProfiles: profiles,
-      activeProfileId: profile.id,
-    };
     applyDraft(profile);
-    void persist(next).then((ok) => {
+    void persist({ apiProfiles: profiles, activeProfileId: profile.id }).then((ok) => {
       if (ok) {
         setFeedback({ kind: "success", title: t("success.savedTitle") });
       }
@@ -676,9 +718,8 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   }
 
   function useProfile(profile: ExtensionSettings["apiProfiles"][number]) {
-    const next = { ...settings, activeProfileId: profile.id };
     applyDraft(profile);
-    void persist(next);
+    void persist({ activeProfileId: profile.id });
   }
 
   function deleteProfile(profile: ExtensionSettings["apiProfiles"][number]) {
@@ -686,10 +727,9 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     const profiles = remaining.length > 0 ? remaining : [DEFAULT_PROFILE];
     const activeProfileId =
       settings.activeProfileId === profile.id ? profiles[0]!.id : settings.activeProfileId;
-    const next = { ...settings, apiProfiles: profiles, activeProfileId };
     const nextActive = profiles.find((candidate) => candidate.id === activeProfileId) ?? profiles[0]!;
     applyDraft(nextActive);
-    void persist(next);
+    void persist({ apiProfiles: profiles, activeProfileId });
   }
 
   async function testProfile(candidate?: ExtensionSettings["apiProfiles"][number]) {
@@ -1287,19 +1327,40 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                 <p className="text-[10.5px] text-slate-500">{t("settings.builtIn.unavailable")}</p>
               ) : null}
 
-              {engineStatus?.browserAi === "downloadable" ||
-              (engineStatus?.browserAi === "unknown" && download.status === "idle") ? (
+              {engineStatus?.browserAiMessage ? (
+                <p className="text-[10.5px] leading-relaxed text-slate-500">
+                  {engineStatus.browserAiMessage}
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {engineStatus?.browserAi === "downloadable" ||
+                (engineStatus?.browserAi === "unknown" && download.status === "idle") ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void startDownload();
+                    }}
+                    disabled={download.status === "downloading"}
+                    className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                  >
+                    {t("settings.builtIn.startDownload")}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => {
-                    void startDownload();
+                    void detectBrowserAi();
                   }}
-                  disabled={download.status === "downloading"}
-                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                  disabled={detectingBuiltIn}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-medium text-slate-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {t("settings.builtIn.startDownload")}
+                  {detectingBuiltIn ? (
+                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-500 border-t-cyan-300" />
+                  ) : null}
+                  {detectingBuiltIn ? t("common.detecting") : t("common.detect")}
                 </button>
-              ) : null}
+              </div>
             </EngineCard>
 
             <EngineCard
@@ -1674,6 +1735,26 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
               </Field>
             </div>
 
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              <p className="text-[10.5px] leading-relaxed text-slate-500">
+                {t("settings.shortcutExternalHint")}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-lg border border-white/10 bg-ink-900 px-2.5 py-2 font-mono text-[10.5px] text-slate-300">
+                  {EXTENSION_SHORTCUTS_URL}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyShortcutsLink();
+                  }}
+                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-[10px] font-medium text-slate-200 transition hover:bg-white/10"
+                >
+                  {shortcutCopied ? t("common.copied") : t("common.copy")}
+                </button>
+              </div>
+            </div>
+
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <p className={labelClass}>{t("settings.triggers")}</p>
@@ -1822,16 +1903,37 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             </div>
           ) : null}
 
-          <button
-            type="submit"
-            disabled={saving || shortcutError !== null}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-emerald-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" />
+          <div className="space-y-2">
+            <button
+              type="submit"
+              disabled={saving || shortcutError !== null}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 to-emerald-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {(saving || saveState === "saving") ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" />
+              ) : null}
+              {saving || saveState === "saving" ? t("common.saving") : t("common.save")}
+            </button>
+            {saveState !== "idle" ? (
+              <p
+                role={saveState === "error" ? "alert" : "status"}
+                aria-live="polite"
+                className={`text-[11px] font-medium ${
+                  saveState === "error"
+                    ? "text-rose-300"
+                    : saveState === "saved"
+                      ? "text-emerald-300"
+                      : "text-slate-400"
+                }`}
+              >
+                {saveState === "saving"
+                  ? t("common.saving")
+                  : saveState === "saved"
+                    ? t("success.savedTitle")
+                    : t("error.couldNotSave")}
+              </p>
             ) : null}
-            {saving ? t("common.saving") : t("common.save")}
-          </button>
+          </div>
         </form>
 
         {variant === "popup" ? (
@@ -1845,7 +1947,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
             <button
               type="button"
               onClick={() => {
-                void browser.runtime.openOptionsPage();
+                void openOptionsPage();
               }}
               className="font-medium text-cyan-300/80 transition hover:text-cyan-200"
             >

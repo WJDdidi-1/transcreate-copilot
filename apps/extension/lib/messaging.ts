@@ -48,7 +48,7 @@ export interface OllamaModelsData {
 export type BackgroundRequest =
   | { type: "settings:get" }
   | { type: "settings:public" }
-  | { type: "settings:save"; settings: ExtensionSettings }
+  | { type: "settings:save"; settings: Partial<ExtensionSettings> }
   | { type: "llm:test"; config?: LlmTestConfig }
   | { type: "llm:transcreate"; input: TranscreateInput }
   | { type: "llm:vibe"; input: VibeCheckInput }

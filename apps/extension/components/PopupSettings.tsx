@@ -11,7 +11,7 @@ import type { EngineStatus } from "../lib/engine-contract";
 import { planSilentEngines, type SilentEngineId } from "../lib/engine-router";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
 import { sendBackground } from "../lib/messaging";
-import { openSettingsSection } from "../lib/navigation";
+import { openOptionsPage, openSettingsSection } from "../lib/navigation";
 import { parseShortcut } from "../lib/shortcut";
 import {
   DEFAULT_SETTINGS,
@@ -127,10 +127,12 @@ export default function PopupSettings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function persist(next: ExtensionSettings): Promise<boolean> {
-    setSettings(next);
+  async function persist(patch: Partial<ExtensionSettings>): Promise<boolean> {
+    setSettings((current) => ({ ...current, ...patch }));
     try {
-      const saved = await saveSettings(next);
+      // `saveSettings` merges into storage, so a popup change never overwrites
+      // an engine or API profile saved in another settings surface.
+      const saved = await saveSettings(patch);
       setSettings(saved);
       setFeedback(null);
       return true;
@@ -146,7 +148,7 @@ export default function PopupSettings() {
 
   function switchUi(next: "zh-CN" | "en") {
     previewLocale(next);
-    void persist({ ...settings, uiLanguage: next });
+    void persist({ uiLanguage: next });
   }
 
   function choosePlatform(platform: PlatformId) {
@@ -156,7 +158,7 @@ export default function PopupSettings() {
 
   function savePersona(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    void persist({ ...settings, personaBio: personaDraft.trim() }).then((saved) => {
+    void persist({ personaBio: personaDraft.trim() }).then((saved) => {
       if (saved) {
         setPersonaEditing(false);
       }
@@ -284,7 +286,7 @@ export default function PopupSettings() {
           <button
             type="button"
             onClick={() => {
-              void browser.runtime.openOptionsPage();
+              void openOptionsPage();
             }}
             title={t("popup.openSettings")}
             aria-label={t("popup.openSettings")}
@@ -333,7 +335,6 @@ export default function PopupSettings() {
               className="w-[150px]"
               onChange={(value) => {
                 void persist({
-                  ...settings,
                   nativeLang: value as ExtensionSettings["nativeLang"],
                 });
               }}
@@ -422,7 +423,7 @@ export default function PopupSettings() {
           <button
             type="button"
             onClick={() => {
-              void browser.runtime.openOptionsPage();
+              void openOptionsPage();
             }}
             className="font-medium text-emerald-700 transition hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-300"
           >

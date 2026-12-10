@@ -255,8 +255,44 @@ export async function loadSettings(): Promise<ExtensionSettings> {
   return normalizeSettings(stored[SETTINGS_STORAGE_KEY]);
 }
 
-export async function saveSettings(settings: ExtensionSettings): Promise<ExtensionSettings> {
-  const normalized = normalizeSettings(settings);
+/**
+ * Merge a settings patch over the currently stored object.
+ *
+ * Persistence used to write a whole normalized object. Any surface holding an
+ * older snapshot (the popup open while the options page saved, or a profile
+ * switch that only knows one field) then replaced every sibling key, which is
+ * how engine and API-profile settings appeared to vanish after a reload.
+ *
+ * Omitted keys keep the stored value. Arrays (`apiProfiles`, `triggers`) are
+ * replaced only when the patch includes them, because the settings page sends
+ * the complete list it is editing.
+ */
+export function mergeSettings(stored: unknown, patch: unknown): ExtensionSettings {
+  const base = normalizeSettings(stored);
+  if (typeof patch !== "object" || patch === null) {
+    return base;
+  }
+
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return normalizeSettings(merged);
+}
+
+/**
+ * Persist a partial settings object without dropping unrelated keys.
+ *
+ * Callers may pass either a full `ExtensionSettings` (the options form) or a
+ * small patch (`{ uiLanguage }`, `{ activeProfileId }`).
+ */
+export async function saveSettings(
+  patch: Partial<ExtensionSettings>,
+): Promise<ExtensionSettings> {
+  const stored = await browser.storage.local.get(SETTINGS_STORAGE_KEY);
+  const normalized = mergeSettings(stored[SETTINGS_STORAGE_KEY], patch);
   await browser.storage.local.set({ [SETTINGS_STORAGE_KEY]: normalized });
   return normalized;
 }

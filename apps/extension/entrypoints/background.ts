@@ -23,11 +23,11 @@ import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
   loadSettings,
-  normalizeSettings,
   saveSettings,
   toLlmConfig,
   toPublicSettings,
 } from "../lib/settings";
+import { openOptionsPage } from "../lib/navigation";
 
 /** Ordered browser language preferences used to resolve the `auto` UI locale. */
 function systemTags(): string[] {
@@ -101,7 +101,7 @@ async function handleRequest(
       };
 
     case "settings:save":
-      return { ok: true, data: await saveSettings(normalizeSettings(request.settings)) };
+      return { ok: true, data: await saveSettings(request.settings) };
 
     case "llm:test": {
       const settings = await loadSettings();
@@ -177,9 +177,18 @@ async function handleRequest(
     case "localmodel:clear-cache":
       return clearLocalModelCache();
 
-    case "ui:open-settings":
-      await browser.runtime.openOptionsPage();
-      return { ok: true, data: null };
+    case "ui:open-settings": {
+      const opened = await openOptionsPage();
+      return opened
+        ? { ok: true, data: null }
+        : {
+            ok: false,
+            error: {
+              kind: "unknown",
+              message: "Chrome could not open the extension options page.",
+            },
+          };
+    }
 
     default:
       return {

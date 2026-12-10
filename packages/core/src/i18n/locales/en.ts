@@ -207,6 +207,7 @@ export const en = {
   "settings.shortcutMissingKey": "Add a key after the modifier, for example Alt+T.",
   "settings.shortcutUnknownKey": "Use a letter, a number, Enter, or Space.",
   "settings.shortcutNotSaved": "Fix the shortcut before saving.",
+  "settings.shortcutExternalHint": "Chrome manages the extension's keyboard shortcut on its own settings page. Copy this address and open it manually; TransCreate never navigates to chrome:// pages.",
   "settings.targetLanguage": "Output language",
   "settings.targetLanguageHint": "Auto matches the page language (an English page stays English, a Japanese page stays Japanese). Pick a language to always rewrite into it.",
   "settings.targetLanguageAuto": "Match the page language",

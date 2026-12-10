@@ -202,6 +202,7 @@ export const de: MessageDictionary = {
   "settings.shortcutMissingKey": "Füge nach dem Modifikator eine Taste hinzu, zum Beispiel Alt+T.",
   "settings.shortcutUnknownKey": "Nutze einen Buchstaben, eine Zahl, Enter oder Leertaste.",
   "settings.shortcutNotSaved": "Korrigiere das Kürzel vor dem Speichern.",
+  "settings.shortcutExternalHint": "Chrome verwaltet das Tastaturkürzel der Erweiterung auf seiner eigenen Einstellungsseite. Kopiere diese Adresse und öffne sie manuell; TransCreate navigiert nie zu chrome://-Seiten.",
   "settings.targetLanguage": "Ausgabesprache",
   "settings.targetLanguageHint": "Auto folgt der Seitensprache (englische Seite bleibt Englisch, japanische Seite Japanisch). Wähle eine Sprache, um immer in sie umzuschreiben.",
   "settings.targetLanguageAuto": "Seitensprache folgen",

@@ -202,6 +202,7 @@ export const ko: MessageDictionary = {
   "settings.shortcutMissingKey": "수정 키 뒤에 키를 추가하세요. 예: Alt+T.",
   "settings.shortcutUnknownKey": "영문자, 숫자, Enter, Space 중 하나를 사용하세요.",
   "settings.shortcutNotSaved": "저장하기 전에 단축키를 수정하세요.",
+  "settings.shortcutExternalHint": "Chrome은 확장 프로그램 키보드 단축키를 자체 설정 페이지에서 관리합니다. 이 주소를 복사해 직접 여세요. TransCreate는 chrome:// 페이지로 이동하지 않습니다.",
   "settings.targetLanguage": "출력 언어",
   "settings.targetLanguageHint": "자동은 페이지 언어를 따릅니다(영어 페이지는 영어, 일본어 페이지는 일본어). 언어를 고르면 항상 그 언어로 다시 씁니다.",
   "settings.targetLanguageAuto": "페이지 언어 따르기",

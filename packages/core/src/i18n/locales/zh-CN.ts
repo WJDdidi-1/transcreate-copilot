@@ -202,6 +202,7 @@ export const zhCN: MessageDictionary = {
   "settings.shortcutMissingKey": "请在修饰键后添加一个按键，例如 Alt+T。",
   "settings.shortcutUnknownKey": "请使用字母、数字、Enter 或空格。",
   "settings.shortcutNotSaved": "请先修正快捷键再保存。",
+  "settings.shortcutExternalHint": "Chrome 在自己的设置页中管理扩展的键盘快捷键。请复制此地址并手动打开；TransCreate 绝不会跳转到 chrome:// 页面。",
   "settings.targetLanguage": "输出语言",
   "settings.targetLanguageHint": "自动会匹配页面语言（英文页面保持英文，日文页面保持日文）。选择某种语言则始终改写为该语言。",
   "settings.targetLanguageAuto": "匹配页面语言",

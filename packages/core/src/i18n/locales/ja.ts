@@ -202,6 +202,7 @@ export const ja: MessageDictionary = {
   "settings.shortcutMissingKey": "修飾キーの後にキーを追加してください（例：Alt+T）。",
   "settings.shortcutUnknownKey": "英字、数字、Enter、スペースのいずれかを使ってください。",
   "settings.shortcutNotSaved": "保存する前にショートカットを修正してください。",
+  "settings.shortcutExternalHint": "Chrome は拡張機能のキーボードショートカットを独自の設定ページで管理します。このアドレスをコピーして手動で開いてください。TransCreate が chrome:// ページへ移動することはありません。",
   "settings.targetLanguage": "出力言語",
   "settings.targetLanguageHint": "自動ではページの言語に合わせます（英語ページは英語、日本語ページは日本語）。言語を選ぶと常にその言語へ書き換えます。",
   "settings.targetLanguageAuto": "ページの言語に合わせる",

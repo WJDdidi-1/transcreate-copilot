@@ -43,6 +43,10 @@ export default defineConfig({
       },
     },
     permissions: ["storage", "activeTab", "offscreen"],
+    // `entrypoints/options/index.html` declares
+    // `manifest.open_in_tab = true`, which is the WXT-native way to keep
+    // `browser.runtime.openOptionsPage()` on our own options.html tab instead of
+    // the embedded frame inside chrome://extensions.
     host_permissions: [
       "https://*/*",
       "http://localhost/*",
