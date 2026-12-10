@@ -76,13 +76,20 @@ true`。
 
 ## 仓库内容
 
+仓库有**两个核心产品**；其余组件要么为它们服务，要么只是历史资料。
+
 | 交付物 | 路径 | 作用 |
 | --- | --- | --- |
-| 规则引擎 | `packages/core`（`@transcreate/core`） | Reddit、X、Hacker News、Product Hunt、Dev.to 的平台规则数据；共享反 AI 黑名单；改写/vibe check 提示词；严格 JSON 校验。纯 TypeScript + zod。 |
-| MCP Server | `packages/mcp-server`（`@transcreate/mcp-server`） | 四个确定性 stdio 工具：`audit_social_post`、`get_platform_playbook`、`decode_thread_vibe`、`manage_creator_persona`。不调用外部 LLM API。 |
-| Agent Skill | `packages/skill/transcreate-social` | `SKILL.md` + 各平台 reference。强制 生成 → 审计 → 修复 → 复审 循环。 |
+| **MCP Server（核心产品）** | `packages/mcp-server`（`@transcreate/mcp-server`） | 四个确定性 stdio 工具：`audit_social_post`、`get_platform_playbook`、`decode_thread_vibe`、`manage_creator_persona`。覆盖 QA、playbook、vibe 解码和 persona，不调用外部 LLM API。支持 npx 或本地构建。 |
+| **Agent Skill（核心产品）** | `packages/skill/transcreate-social` | `SKILL.md` + 各平台 reference。两遍写作流程：生成 → 审计 → 修复 → 复审。 |
+| 规则引擎（共享库） | `packages/core`（`@transcreate/core`） | Reddit、X、Hacker News、Product Hunt、Dev.to 的平台规则数据；共享反 AI 黑名单；改写/vibe check 提示词；严格 JSON 校验。纯 TypeScript + zod。发布时会打进 MCP Server。 |
+| 可选内部自动化 | `packages/quota-router`（`@transcreate/quota-router`） | 按额度在多个模型供应商之间路由。仅维护者工具，日常使用不需要。 |
+| 可选内部自动化 | `packages/growth-agent`（`@transcreate/growth-agent`） | 发布文案生成和反馈循环。仅维护者工具，日常使用不需要。 |
 | 安装脚本 | `scripts/install-skill.sh` | 幂等、安全地把 Skill 软链到 `~/.claude/skills` 和 `~/.config/opencode/skills`。 |
-| 旧扩展 | `archive/extension` | 已归档的 Chrome MV3 扩展。只作历史保留，不在 workspace 中，不构建、不测试。 |
+| 历史归档 | `archive/extension` | 已归档的 Chrome MV3 扩展。只作历史保留，不在 workspace 中，不构建、不测试。 |
+
+`quota-router` 和 `growth-agent` 是可选内部自动化组件；使用 MCP Server 或 Skill 都不需要安装它们。
+`pnpm -r build` 仍会构建它们，以保证维护者脚本可用。
 
 ## 快速开始
 
@@ -93,13 +100,6 @@ git clone https://github.com/WJDdidi-1/transcreate-copilot.git
 cd transcreate-copilot
 pnpm install
 pnpm -r typecheck && pnpm -r test && pnpm -r build
-```
-
-只构建 MCP Server：
-
-```sh
-pnpm --filter @transcreate/mcp-server build
-node packages/mcp-server/dist/bin.js   # 通过 stdio 讲 MCP
 ```
 
 安装 Skill 到 Claude Code 和 OpenCode：
@@ -114,7 +114,62 @@ node packages/mcp-server/dist/bin.js   # 通过 stdio 讲 MCP
 `~/.config/opencode/skills/transcreate-social` 两个软链，指向当前仓库。可以重复执行；如果目标位置
 已有真实目录，会先移动到 `transcreate-social.backup.<timestamp>`，不会直接删除。
 
-### 接入 MCP Server
+## 运行 MCP Server
+
+### 方式 A：npx 一行命令（推荐，发布后可用）
+
+零配置路径。不用 clone、不用构建、不需要 Key。npx 会从 npm 下载
+`@transcreate/mcp-server` 并启动 stdio server。
+
+> **发布后可用：** 这条路径需要 `@transcreate/mcp-server@0.2.1` 已发布到 npm。正式发布前请使用
+> 方式 B。
+
+**Claude Code**
+
+```sh
+claude mcp add transcreate -- npx -y @transcreate/mcp-server
+```
+
+或把 [`examples/mcp/claude-code-npx.json`](./examples/mcp/claude-code-npx.json) 里的
+`mcpServers` 块复制到 `.mcp.json`。
+
+**OpenCode**（`~/.config/opencode/opencode.json`）
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "transcreate": {
+      "type": "local",
+      "command": ["npx", "-y", "@transcreate/mcp-server"],
+      "enabled": true
+    }
+  }
+}
+```
+
+**Cursor**（`.cursor/mcp.json`）
+
+```json
+{
+  "mcpServers": {
+    "transcreate": {
+      "command": "npx",
+      "args": ["-y", "@transcreate/mcp-server"]
+    }
+  }
+}
+```
+
+### 方式 B：本地源码构建
+
+开发时或 npm 发布前使用。直接运行构建产物 `dist/bin.js`。
+
+```sh
+pnpm install
+pnpm --filter @transcreate/mcp-server build
+node packages/mcp-server/dist/bin.js   # 通过 stdio 讲 MCP
+```
 
 **Claude Code**
 
@@ -326,7 +381,9 @@ Claude Code / OpenCode / Cursor
                 平台规则 · 黑名单 · 提示词契约 · 校验
 ```
 
-没有网络请求，没有 Key，没有遥测。唯一的本地状态是可选的人格文件。
+没有网络请求，没有 Key，没有遥测。唯一的本地状态是可选的人格文件。发布到 npm 的 MCP Server 已内置
+`@transcreate/core`，一个 npx 包即可运行。`quota-router` 和 `growth-agent` 不在这个运行时里，它们是
+可选的维护者内部自动化组件。
 
 ## 开发
 
@@ -351,13 +408,13 @@ typecheck、不测试、不构建。
 ## 发布清单
 
 - [ ] Node 22 和 Node 24 上 `pnpm -r typecheck && pnpm -r test && pnpm -r build` 全绿。
-- [ ] 打 `v0.2.0` tag，发布说明中明确扩展已归档。
-- [ ] 在干净机器上验证 `claude mcp add` 和 OpenCode 配置。
+- [ ] 打 `v0.2.1` tag，发布说明中明确扩展已归档。
+- [ ] 在干净机器上验证 `npx -y @transcreate/mcp-server` 以及 OpenCode/Cursor 配置。
 - [ ] 录一个 30 秒 demo：中文草稿 → 普通翻译 → 审计失败 → 原生改写 → 审计通过。
 - [ ] 加 GitHub topics：`mcp`、`model-context-protocol`、`agent-skill`、`transcreation`、
       `reddit`、`hacker-news`、`developer-marketing`。
-- [ ] 决定是否把 `@transcreate/mcp-server` 发布到 npm（去掉 `private`，补 `exports` 冒烟测试，验证
-      `bin`）。
+- [ ] 把 `@transcreate/mcp-server@0.2.1` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
+      `npm pack` 已做过冒烟测试），并确认 npx 握手。
 - [ ] 添加 issue 模板和一个 `good first issue`（新增平台规则）。
 - [ ] 用这个工具审计本仓库自己的发布文案，并公开审计结果。
 - [ ] 先运行 `pnpm growth:campaign`，再用新定位和审计分数更新 `campaigns/v0.2-launch/` 里的 Show HN

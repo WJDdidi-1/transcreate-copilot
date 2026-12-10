@@ -79,13 +79,21 @@ waitlist, and no marketing adjectives. Audit: `pass: true`.
 
 ## What is in this repository
 
+There are two core products. Everything else either supports them or is historical material.
+
 | Deliverable | Path | What it does |
 | --- | --- | --- |
-| Rules engine | `packages/core` (`@transcreate/core`) | Platform rules as data for Reddit, X, Hacker News, Product Hunt, and Dev.to; shared anti-AI blacklist; transcreation/vibe-check/rewrite prompts; strict-JSON validation. Pure TypeScript + zod. |
-| MCP server | `packages/mcp-server` (`@transcreate/mcp-server`) | Four deterministic stdio tools: `audit_social_post`, `get_platform_playbook`, `decode_thread_vibe`, `manage_creator_persona`. No external LLM API. |
-| Agent Skill | `packages/skill/transcreate-social` | `SKILL.md` + per-platform references. Enforces generate → audit → fix → re-audit. |
+| **MCP server (core product)** | `packages/mcp-server` (`@transcreate/mcp-server`) | Four deterministic stdio tools: `audit_social_post`, `get_platform_playbook`, `decode_thread_vibe`, `manage_creator_persona`. QA, playbooks, vibe decode, and persona, with no external LLM API. Runs from npx or a local build. |
+| **Agent Skill (core product)** | `packages/skill/transcreate-social` | `SKILL.md` + per-platform references. The two-pass writing workflow: generate → audit → fix → re-audit. |
+| Rules engine (shared library) | `packages/core` (`@transcreate/core`) | Platform rules as data for Reddit, X, Hacker News, Product Hunt, and Dev.to; shared anti-AI blacklist; transcreation/vibe-check/rewrite prompts; strict-JSON validation. Pure TypeScript + zod. Bundled into the published MCP server. |
+| Optional internal automation | `packages/quota-router` (`@transcreate/quota-router`) | Quota-aware routing across model providers. Maintainer tooling only; not needed for normal use. |
+| Optional internal automation | `packages/growth-agent` (`@transcreate/growth-agent`) | Campaign copy and a post/feedback loop. Maintainer tooling only; not needed for normal use. |
 | Installer | `scripts/install-skill.sh` | Idempotent, safe symlinks into `~/.claude/skills` and `~/.config/opencode/skills`. |
-| Legacy extension | `archive/extension` | Archived Chrome MV3 extension. Kept for history; not in the workspace and not built or tested. |
+| Historical archive | `archive/extension` | Archived Chrome MV3 extension. Kept for history; not in the workspace and not built or tested. |
+
+`quota-router` and `growth-agent` are optional internal automation components. Installing either is
+not required to use the MCP server or the skill; `pnpm -r build` still builds them so maintainer
+scripts keep working.
 
 ## Quickstart
 
@@ -96,13 +104,6 @@ git clone https://github.com/WJDdidi-1/transcreate-copilot.git
 cd transcreate-copilot
 pnpm install
 pnpm -r typecheck && pnpm -r test && pnpm -r build
-```
-
-Build only the MCP server:
-
-```sh
-pnpm --filter @transcreate/mcp-server build
-node packages/mcp-server/dist/bin.js   # speaks MCP over stdio
 ```
 
 Install the skill into Claude Code and OpenCode:
@@ -117,7 +118,62 @@ The script creates `~/.claude/skills/transcreate-social` and
 `~/.config/opencode/skills/transcreate-social` as symlinks back to this checkout. It is idempotent;
 if a real directory is already there, it moves it to `transcreate-social.backup.<timestamp>` first.
 
-### Wire the MCP server
+## Run the MCP server
+
+### Way A: npx one-liner (recommended, once published)
+
+The zero-config path. No clone, no build, no key. It downloads
+`@transcreate/mcp-server` from npm and starts the stdio server.
+
+> **Once published:** this path needs `@transcreate/mcp-server@0.2.1` to be on npm. Before the
+> release is published, use Way B.
+
+**Claude Code**
+
+```sh
+claude mcp add transcreate -- npx -y @transcreate/mcp-server
+```
+
+Or copy the `mcpServers` block from
+[`examples/mcp/claude-code-npx.json`](./examples/mcp/claude-code-npx.json) into `.mcp.json`.
+
+**OpenCode** (`~/.config/opencode/opencode.json`)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "transcreate": {
+      "type": "local",
+      "command": ["npx", "-y", "@transcreate/mcp-server"],
+      "enabled": true
+    }
+  }
+}
+```
+
+**Cursor** (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "transcreate": {
+      "command": "npx",
+      "args": ["-y", "@transcreate/mcp-server"]
+    }
+  }
+}
+```
+
+### Way B: local source build
+
+Use this while developing or before the npm release. It runs the built `dist/bin.js` directly.
+
+```sh
+pnpm install
+pnpm --filter @transcreate/mcp-server build
+node packages/mcp-server/dist/bin.js   # speaks MCP over stdio
+```
 
 **Claude Code**
 
@@ -334,7 +390,9 @@ Claude Code / OpenCode / Cursor
                 platform rules · blacklist · prompt contracts · validation
 ```
 
-No network calls. No key. No telemetry. The only local state is the optional persona file.
+No network calls. No key. No telemetry. The only local state is the optional persona file. The
+published MCP server bundles `@transcreate/core`, so one npx package is enough. `quota-router` and
+`growth-agent` sit outside this runtime: they are optional internal automation for maintainers.
 
 ## Development
 
@@ -361,14 +419,14 @@ for history and is not installed, typechecked, tested, or built.
 ## Launch checklist
 
 - [ ] `pnpm -r typecheck && pnpm -r test && pnpm -r build` green on Node 22 and Node 24.
-- [ ] Tag `v0.2.0` and publish release notes that mark the extension archived.
-- [ ] Verify `claude mcp add` and the OpenCode config on a clean machine.
+- [ ] Tag `v0.2.1` and publish release notes that mark the extension archived.
+- [ ] Verify `npx -y @transcreate/mcp-server` and the OpenCode/Cursor configs on a clean machine.
 - [ ] Record a 30-second demo: Chinese draft → ordinary translation → audit fail → native rewrite →
       audit pass.
 - [ ] Add GitHub topics: `mcp`, `model-context-protocol`, `agent-skill`, `transcreation`,
       `reddit`, `hacker-news`, `developer-marketing`.
-- [ ] Decide whether to publish `@transcreate/mcp-server` to npm (remove `private`, add `exports`
-      smoke test, verify `bin`).
+- [ ] Publish `@transcreate/mcp-server@0.2.1` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
+      `npm pack` has been smoke-tested) and confirm the npx handshake.
 - [ ] Add issue templates and a `good first issue` for new platform rules.
 - [ ] Run the tool on this repository's own launch post and publish the audit result.
 - [ ] Run `pnpm growth:campaign`, then post the Show HN and Reddit versions from

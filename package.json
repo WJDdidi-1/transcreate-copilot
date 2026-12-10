@@ -1,6 +1,6 @@
 {
   "name": "transcreate-copilot",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Cross-cultural transcreation and community-landmine avoidance: a deterministic rules engine, an Agent Skill, and a stdio MCP server.",
   "license": "MIT",

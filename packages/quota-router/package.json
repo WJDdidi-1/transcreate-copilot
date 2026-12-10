@@ -1,6 +1,6 @@
 {
   "name": "@transcreate/quota-router",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Quota-aware model scheduler for TransCreate Copilot: routes work across OpenCode Go, Antigravity Pro, ZCode Max, and a local static fallback.",
   "license": "MIT",

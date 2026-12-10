@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "transcreate": {
+      "command": "npx",
+      "args": ["-y", "@transcreate/mcp-server"]
+    }
+  }
+}

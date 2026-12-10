@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { auditSocialPost } from "./tools/audit.js";
@@ -8,6 +9,20 @@ import { personaInputSchema, platformIdSchema, postTypeSchema } from "./types.js
 
 export interface ServerOptions {
   persona?: PersonaStoreOptions;
+}
+
+/**
+ * Read the published version from package.json so serverInfo never drifts from the package.
+ * The file sits one level above dist/index.js (or above src/server.ts in tests).
+ */
+function readPackageVersion(): string {
+  try {
+    const raw = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === "string" ? parsed.version : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
 }
 
 function jsonResult(value: unknown): {
@@ -50,7 +65,7 @@ const PERSONA_DESCRIPTION = [
  */
 export function createTranscreateServer(options: ServerOptions = {}): McpServer {
   const server = new McpServer(
-    { name: "transcreate-mcp", version: "0.2.0" },
+    { name: "transcreate-mcp", version: readPackageVersion() },
     {
       instructions:
         "TransCreate is a deterministic cross-cultural writing tool. The host agent supplies the model. " +

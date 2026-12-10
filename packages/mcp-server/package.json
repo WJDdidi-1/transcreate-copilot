@@ -1,43 +1,69 @@
 {
   "name": "@transcreate/mcp-server",
-  "version": "0.2.0",
-  "private": true,
-  "description": "Stdio MCP server for deterministic cross-cultural transcreation: audit social posts, fetch platform playbooks, decode thread vibe, and manage a creator persona. No external LLM API.",
+  "version": "0.2.1",
+  "description": "Zero-config stdio MCP server for deterministic cross-cultural transcreation: audit social posts, fetch platform playbooks, decode thread vibe, and manage a creator persona. No external LLM API.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "transcreation",
+    "cross-cultural",
+    "reddit",
+    "hacker-news",
+    "product-hunt",
+    "devto",
+    "i18n",
+    "writing"
+  ],
+  "homepage": "https://github.com/WJDdidi-1/transcreate-copilot/tree/main/packages/mcp-server#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WJDdidi-1/transcreate-copilot.git",
+    "directory": "packages/mcp-server"
+  },
+  "bugs": {
+    "url": "https://github.com/WJDdidi-1/transcreate-copilot/issues"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
   },
   "bin": {
-    "transcreate-mcp": "./dist/bin.js"
+    "transcreate-mcp": "dist/bin.js"
   },
   "main": "./dist/index.js",
-  "types": "./src/index.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
   },
   "files": [
     "dist",
-    "src"
+    "README.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "pnpm --filter @transcreate/core build && tsc -p tsconfig.build.json",
-    "clean": "rm -rf dist"
+    "build": "pnpm clean && pnpm --filter @transcreate/core build && tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "clean": "rm -rf dist",
+    "prepare": "pnpm build",
+    "prepublishOnly": "pnpm build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@transcreate/core": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@transcreate/core": "workspace:*",
     "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
