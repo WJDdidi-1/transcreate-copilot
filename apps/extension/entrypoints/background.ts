@@ -10,6 +10,7 @@ import {
   getLocalModelStatus,
   setLastLocalProgress,
   startBrowserAiDownload,
+  testLocalModel,
 } from "../lib/engines";
 import type { LocalModelProgress } from "../lib/engine-contract";
 import {
@@ -165,6 +166,11 @@ async function handleRequest(
     case "localmodel:download": {
       const settings = await loadSettings();
       return { ok: true, data: await downloadLocalModel(settings) };
+    }
+
+    case "localmodel:test": {
+      const settings = await loadSettings();
+      return testLocalModel(settings);
     }
 
     case "ui:open-settings":

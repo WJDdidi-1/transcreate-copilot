@@ -97,17 +97,28 @@ export async function sendToOffscreen<T>(
   }
 
   try {
-    const response = (await browser.runtime.sendMessage({
-      ...message,
-      target: "offscreen",
-    })) as OffscreenResponse<T> | undefined;
-    if (!response) {
-      return {
-        ok: false,
-        error: { message: "The offscreen document did not answer." },
-      };
+    // A freshly created offscreen document needs a moment to register its
+    // listener, so an unanswered first message is retried once instead of
+    // reporting the backend as unsupported on the very first settings open.
+    let lastMessage = "The offscreen document did not answer.";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = (await browser.runtime.sendMessage({
+          ...message,
+          target: "offscreen",
+        })) as OffscreenResponse<T> | undefined;
+        if (response) {
+          return response;
+        }
+      } catch (error) {
+        lastMessage =
+          error instanceof Error ? error.message : String(error);
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
     }
-    return response;
+    return { ok: false, error: { message: lastMessage } };
   } catch (error) {
     return {
       ok: false,

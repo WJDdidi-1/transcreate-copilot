@@ -35,6 +35,7 @@ import type {
   GenerateOutcome,
   LocalModelProgress,
   LocalModelStatus,
+  LocalModelTestResult,
 } from "./engine-contract";
 import {
   routeSilently,
@@ -42,6 +43,7 @@ import {
   type SilentEngineId,
 } from "./engine-router";
 import { isOffscreenSupported, sendToOffscreen } from "./offscreen";
+import type { BackgroundResponse } from "./messaging";
 import { toLlmConfig, toOllamaLlmConfig, type ExtensionSettings } from "./settings";
 
 const OLLAMA_TIMEOUT_MS = 60_000;
@@ -505,6 +507,31 @@ export async function downloadLocalModel(
   }
   lastLocalProgress = response.data.progress ?? lastLocalProgress;
   return response.data;
+}
+
+/**
+ * Run a real short generation through the offscreen pipeline. Unlike a status
+ * check (which only knows whether weights are cached), this proves the WASM
+ * runtime, the device backend, and the model all work.
+ */
+export async function testLocalModel(
+  settings: ExtensionSettings,
+): Promise<BackgroundResponse<LocalModelTestResult>> {
+  const response = await sendToOffscreen<LocalModelTestResult>({
+    type: "local-model:test",
+    modelId: settings.localModelId,
+  });
+  if (!response.ok) {
+    lastLocalProgress = { status: "error", stage: "error", message: response.error.message };
+    return { ok: false, error: { kind: "unknown", message: response.error.message } };
+  }
+  lastLocalProgress = {
+    status: "ready",
+    stage: "ready",
+    percent: 100,
+    device: response.data.device,
+  };
+  return { ok: true, data: response.data };
 }
 
 /** Status shown in settings and the popup. */

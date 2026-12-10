@@ -1,5 +1,6 @@
 import type { BrowserAiAvailability } from "@transcreate/core";
 import type { SilentEngineId } from "./engine-router";
+import type { LocalModelDevice } from "./local-model";
 
 export type DirectEngineId = SilentEngineId;
 export type EngineId = SilentEngineId;
@@ -37,15 +38,31 @@ export interface LocalModelProgress {
   total?: number;
   file?: string;
   message?: string;
+  /** Device the runtime picked for the active load or generation. */
+  device?: LocalModelDevice;
 }
 
 export interface LocalModelStatus {
   supported: boolean;
   downloaded: boolean;
   modelId: string;
-  device?: "webgpu" | "wasm";
+  device?: LocalModelDevice;
   message?: string;
   progress?: LocalModelProgress;
+}
+
+/**
+ * Result of the explicit "Test local inference" action: a real short
+ * generation through the offscreen pipeline, unlike `downloaded`, which only
+ * proves the weights are cached.
+ */
+export interface LocalModelTestResult {
+  text: string;
+  device: LocalModelDevice;
+  elapsedMs: number;
+  /** Whether weights were already cached before this run started. */
+  cachedBefore: boolean;
+  modelId: string;
 }
 
 export interface EngineStatus {

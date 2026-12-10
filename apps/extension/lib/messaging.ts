@@ -16,6 +16,7 @@ import type {
   GenerateOutcome,
   LocalModelProgress,
   LocalModelStatus,
+  LocalModelTestResult,
 } from "./engine-contract";
 import type { ExtensionSettings, PublicSettings } from "./settings";
 
@@ -58,6 +59,7 @@ export type BackgroundRequest =
   | { type: "browserai:download-status" }
   | { type: "localmodel:status" }
   | { type: "localmodel:download" }
+  | { type: "localmodel:test" }
   | { type: "ui:open-settings" };
 
 export interface BackgroundDataMap {
@@ -75,6 +77,7 @@ export interface BackgroundDataMap {
   "browserai:download-status": BrowserAiDownloadState;
   "localmodel:status": LocalModelStatus;
   "localmodel:download": LocalModelStatus;
+  "localmodel:test": LocalModelTestResult;
   "ui:open-settings": null;
 }
 

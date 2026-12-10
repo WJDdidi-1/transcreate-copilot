@@ -7,9 +7,9 @@
   "type": "module",
   "scripts": {
     "assets:onnx": "node scripts/copy-onnx-assets.mjs",
-    "dev": "pnpm assets:onnx && wxt",
-    "build": "pnpm assets:onnx && wxt build && node scripts/prune-build-assets.mjs",
-    "zip": "pnpm assets:onnx && wxt build && node scripts/prune-build-assets.mjs && wxt zip",
+    "dev": "wxt",
+    "build": "wxt build && node scripts/prune-build-assets.mjs",
+    "zip": "wxt build && node scripts/prune-build-assets.mjs && wxt zip",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run"
   },

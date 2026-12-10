@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "wxt";
+import { copyOnnxRuntime } from "./scripts/copy-onnx-assets.mjs";
 
 // Silent, in-page generation only:
 //   1. A custom OpenAI-compatible endpoint (BYOK, background fetch)
@@ -14,6 +15,15 @@ import { defineConfig } from "wxt";
 // WebAssembly inside the extension's own offscreen page.
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
+  hooks: {
+    // Every `wxt dev` / `wxt build` / `wxt zip` (and a fresh CI clone) ships the
+    // ONNX runtime next to the offscreen page. Missing asyncify files are the
+    // "Failed to fetch dynamically imported module" failure, so this stays a
+    // hard build error.
+    "build:before": () => {
+      copyOnnxRuntime();
+    },
+  },
   manifest: {
     name: "TransCreate Copilot",
     description:
@@ -42,7 +52,7 @@ export default defineConfig({
       "https://cdn-lfs-us-1.huggingface.co/*",
     ],
     content_security_policy: {
-      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
     },
     commands: {
       "toggle-transcreate-drawer": {

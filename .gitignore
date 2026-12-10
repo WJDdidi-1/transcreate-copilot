@@ -23,6 +23,9 @@ coverage/
 .orca/inbox/*
 !.orca/inbox/.gitkeep
 
+# Generated ONNX runtime assets (copied from node_modules at build time)
+/apps/extension/public/onnx/
+
 # Editor / OS
 .DS_Store
 .idea/

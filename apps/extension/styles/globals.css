@@ -42,6 +42,27 @@ html[data-surface="popup"] body {
   overflow: hidden;
 }
 
+/* The options page is a normal document, but Chrome's embedded options view
+   can open flush against the window edge or at a remembered offset. Paint the
+   same dark surface as the page (so no white strip shows in light mode) and
+   give the shell an explicit, safe-area-aware top inset. The page scrolls, the
+   header does not sit under the edge, and the content never shifts. */
+html[data-surface="options"] {
+  background: #060a12;
+  scroll-padding-top: 1rem;
+}
+
+html[data-surface="options"] body {
+  min-height: 100dvh;
+  background: #060a12;
+}
+
+.tc-options-shell {
+  min-height: 100dvh;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
+}
+
 /*
  * WXT resets the shadow host with `:host { all: initial !important }`, which
  * blocks normal declarations on :host itself. Custom properties survive `all`,

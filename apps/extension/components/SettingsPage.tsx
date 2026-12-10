@@ -13,9 +13,11 @@ import type {
   BrowserAiDownloadState,
   EngineStatus,
   LocalModelStatus,
+  LocalModelTestResult,
 } from "../lib/engine-contract";
 import { planSilentEngines, type SilentEngineId } from "../lib/engine-router";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
+import { deviceLabel, trimModelOutput } from "../lib/local-model";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
 import {
   DEFAULT_PROFILE,
@@ -200,6 +202,11 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     modelId: DEFAULT_SETTINGS.localModelId,
   });
   const [localDownloading, setLocalDownloading] = useState(false);
+  const [localTest, setLocalTest] = useState<{
+    running: boolean;
+    result?: LocalModelTestResult;
+    error?: string;
+  }>({ running: false });
   const [shortcutInput, setShortcutInput] = useState(DEFAULT_SETTINGS.shortcut);
   const [newTrigger, setNewTrigger] = useState("");
   const [triggerError, setTriggerError] = useState<string | null>(null);
@@ -313,6 +320,18 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     document.documentElement.lang = locale;
   }, [t, locale]);
 
+  // The embedded options view can open at a remembered offset. Reset both
+  // scroll roots whenever the page finishes loading so the header is always
+  // fully visible at the top inset, in light and dark themes alike.
+  useEffect(() => {
+    if (variant !== "options") {
+      return;
+    }
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [variant, loading]);
+
   useEffect(() => {
     if (loading) {
       return;
@@ -374,6 +393,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   useEffect(() => {
     const busy =
       localDownloading ||
+      localTest.running ||
       localStatus.progress?.status === "downloading" ||
       localStatus.progress?.status === "loading";
     if (!busy) {
@@ -392,7 +412,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       })();
     }, 900);
     return () => window.clearInterval(timer);
-  }, [localDownloading, localStatus.progress?.status]);
+  }, [localDownloading, localTest.running, localStatus.progress?.status]);
 
   function update<K extends keyof ExtensionSettings>(key: K, value: ExtensionSettings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -529,6 +549,19 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
         }),
       });
     }
+  }
+
+  async function testLocalInference() {
+    setLocalTest({ running: true });
+    setFeedback(null);
+    const response = await sendBackground({ type: "localmodel:test" });
+    if (!response.ok) {
+      setLocalTest({ running: false, error: feedbackText(response.error) });
+      return;
+    }
+    setLocalTest({ running: false, result: response.data });
+    setLocalStatus((current) => ({ ...current, device: response.data.device }));
+    void refreshStatus();
   }
 
   function saveProfileAsNew() {
@@ -727,7 +760,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
         className={
           variant === "popup"
             ? "grid w-[400px] place-items-center p-10 text-sm text-slate-400"
-            : "grid min-h-screen place-items-center bg-ink-950 text-sm text-slate-400"
+            : "grid min-h-dvh place-items-center bg-ink-950 text-sm text-slate-400"
         }
       >
         <span className="flex items-center gap-2">
@@ -741,10 +774,12 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
   return (
     <div
       className={
-        variant === "popup" ? "w-[400px] bg-ink-950" : "min-h-screen w-full bg-ink-950 text-slate-100"
+        variant === "popup"
+          ? "w-[400px] bg-ink-950"
+          : "tc-options-shell w-full bg-ink-950 text-slate-100"
       }
     >
-      <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-3xl px-6 py-10"}>
+      <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-3xl px-6 pb-6"}>
         <header className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-[13px] font-black tracking-tight text-ink-950 shadow-lg shadow-cyan-500/20">
@@ -1237,6 +1272,12 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                 ) : null}
               </div>
 
+              {localStatus.downloaded && !localTest.result ? (
+                <p className="text-[10px] leading-relaxed text-slate-500">
+                  {t("settings.localModel.testCacheNote")}
+                </p>
+              ) : null}
+
               {localProgress?.status === "downloading" || localProgress?.status === "loading" ? (
                 <div className="space-y-1.5">
                   <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
@@ -1282,6 +1323,75 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                       ? t("settings.localModel.downloaded")
                       : t("settings.localModel.download")}
                 </button>
+              ) : null}
+
+              {localStatus.supported ? (
+                <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  <p className="text-[10.5px] leading-relaxed text-slate-500">
+                    {t("settings.localModel.testHint")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void testLocalInference();
+                    }}
+                    disabled={localTest.running || localDownloading}
+                    aria-busy={localTest.running}
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/15 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {localTest.running ? (
+                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-200/30 border-t-emerald-200" />
+                    ) : null}
+                    {localTest.running
+                      ? t("settings.localModel.testing")
+                      : t("settings.localModel.test")}
+                  </button>
+
+                  {localTest.running ? (
+                    <p className="text-[10px] text-slate-500">
+                      {localPercent !== undefined
+                        ? t("settings.localModel.downloading", { percent: localPercent })
+                        : t("inline.loading")}
+                    </p>
+                  ) : null}
+
+                  {localTest.result ? (
+                    <div
+                      role="status"
+                      className="rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-2 text-[10.5px] leading-relaxed text-emerald-200"
+                    >
+                      <p className="font-semibold">
+                        {t("settings.localModel.testSuccess", {
+                          device: deviceLabel(localTest.result.device),
+                          seconds: (localTest.result.elapsedMs / 1000).toFixed(1),
+                        })}
+                      </p>
+                      {localTest.result.text.trim() ? (
+                        <p className="mt-1 break-words">
+                          {t("settings.localModel.testOutput", {
+                            text: trimModelOutput(localTest.result.text),
+                          })}
+                        </p>
+                      ) : (
+                        <p className="mt-1">{t("settings.localModel.testEmpty")}</p>
+                      )}
+                      {!localTest.result.cachedBefore ? (
+                        <p className="mt-1 opacity-80">
+                          {t("settings.localModel.testDownloadNote")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {localTest.error ? (
+                    <p
+                      role="alert"
+                      className="break-words rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-2 text-[10.5px] leading-relaxed text-rose-200"
+                    >
+                      {t("settings.localModel.testFailed", { message: localTest.error })}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
             </EngineCard>
           </SectionCard>
