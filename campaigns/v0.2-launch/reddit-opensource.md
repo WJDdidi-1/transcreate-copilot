@@ -24,8 +24,10 @@ Known limits, plainly:
 
 - Five platforms, not every community. Adding one means adding rules and tests.
 - The rules are opinionated and English-centric. A native speaker can still find phrasing the linter misses.
-- The MCP server is not published to npm yet.
+- The MCP server runs from the repo today; the npm package is `@transcreate/mcp-server`.
 
 The Chrome extension is archived in the repo. It was heavy and fragile; the rules were the valuable part.
 
-If you maintain a community or a launch-heavy project, what rule would your platform add? Concrete phrases and concrete red flags are more useful than a general request for better localization.
+Repo: https://github.com/WJDdidi-1/transcreate-copilot
+
+When you maintain a community or a launch-heavy project, what rule would your platform add? Concrete phrases and concrete red flags are more useful than a general request for better localization.

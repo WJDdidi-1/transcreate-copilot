@@ -27,7 +27,7 @@ The audit combines three layers:
 2. Translationese rules: paired connectors, essay enumeration, agentless passive, fast-paced-world openers, effort framing.
 3. Platform hard-sell rules: Reddit link density, X hashtag walls, HN Show HN signup walls, Product Hunt vote pods, Dev.to undisclosed affiliate links.
 
-It returns a score from 0 to 100. Critical issues cost 30 points and always fail the draft, even if the score is high. Warnings cost 8, info costs 2. Pass requires no critical issues and a score of at least 60.
+It returns a score from 0 to 100. Critical issues cost 20 points and always fail the draft, even if the score is high. Warnings cost 6, info costs 0. Pass requires no critical issues and a score of at least 60.
 
 ```ts
 const result = auditSocialPost({ text: draft, platform: "hackernews" });
@@ -46,7 +46,17 @@ The skill does not call a model by itself. It relies on the host's existing mode
 
 - The rules cover five platforms, not every community.
 - The dictionary detects known slang and sarcasm markers; it does not understand arbitrary context.
-- The server is not on npm yet; run it from the repository.
+- The server runs from the repository today; the npm package is `@transcreate/mcp-server`.
 - The archived extension is unsupported.
+
+Build the server and point your agent at it:
+
+```sh
+git clone https://github.com/WJDdidi-1/transcreate-copilot
+cd transcreate-copilot && pnpm install && pnpm -r build
+claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
+```
+
+Or, once the npm release lands: `claude mcp add transcreate -- npx -y @transcreate/mcp-server`
 
 If you have a launch post that keeps getting removed, what rule would you add? A concrete phrase and its replacement is more useful than "write better".

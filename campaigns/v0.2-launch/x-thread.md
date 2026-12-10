@@ -17,3 +17,6 @@ It's open source, MIT, and early. The rules are the part I trust. The model outp
 
 Post 6:
 Try it on one post you're nervous about. Which sentence still sounds translated? I'll turn the worst ones into rules.
+
+Post 7:
+Repo: https://github.com/WJDdidi-1/transcreate-copilot

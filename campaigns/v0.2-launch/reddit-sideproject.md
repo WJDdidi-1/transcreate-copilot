@@ -18,8 +18,10 @@ What it isn't:
 
 - the rule engine is opinionated and English-centric. A native speaker can still find phrasing it misses
 - it doesn't guarantee a subreddit will accept the post. r/SideProject and r/programming are different countries; read the pinned rules
-- the MCP server is not on npm yet; you run it from the built bin
+- the MCP server runs from the built bin today, and installs as `@transcreate/mcp-server` once the npm release lands
 
 I'm the person who built it. No launch metrics and no testimonials, because there aren't any yet.
+
+Repo: https://github.com/WJDdidi-1/transcreate-copilot
 
 If you have a launch post you're nervous about, run the audit and tell me which rule is wrong. Which sentence still gets removed when it shouldn't?

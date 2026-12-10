@@ -16,8 +16,10 @@
 
 - 只覆盖五个平台。其他社区要自己加规则和测试
 - 规则偏英文语境。母语者仍可能找到漏掉的表达
-- MCP Server 还没发 npm，只能从仓库构建后运行
+- MCP Server 目前从仓库构建后运行；npm 包名是 `@transcreate/mcp-server`
 
 扩展源码在 archive/extension 里，只作历史保留。
+
+仓库：https://github.com/WJDdidi-1/transcreate-copilot
 
 如果你有一篇一直发不出去的帖子，跑一下审计，告诉我哪条规则不对。你会给这个社区加哪条规则？

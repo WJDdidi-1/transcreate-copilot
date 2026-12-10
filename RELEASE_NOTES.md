@@ -59,6 +59,34 @@ Postgres table…" scores 100/100 in both versions. An 81-character `Show HN:` t
 unchecked, now returns `hn-show-title-length` (warning) with the overage and a shorter rewrite; an
 80-character title passes.
 
+## Install
+
+Way A — npx, once `@transcreate/mcp-server` is on npm:
+
+```sh
+claude mcp add transcreate -- npx -y @transcreate/mcp-server
+```
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "transcreate": { "type": "local", "command": ["npx", "-y", "@transcreate/mcp-server"] }
+    }
+  }
+}
+```
+
+Cursor uses the same idea with `"command": "npx"` and `"args": ["-y", "@transcreate/mcp-server"]`.
+
+Way B — local source build:
+
+```sh
+git clone https://github.com/WJDdidi-1/transcreate-copilot
+cd transcreate-copilot && pnpm install && pnpm -r build
+claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
+```
+
 ## Verification
 
 ```sh
