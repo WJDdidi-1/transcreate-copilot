@@ -33,6 +33,7 @@ import type {
   BrowserAiDownloadState,
   EngineStatus,
   GenerateOutcome,
+  LocalModelCacheClearResult,
   LocalModelProgress,
   LocalModelStatus,
   LocalModelTestResult,
@@ -510,6 +511,24 @@ export async function downloadLocalModel(
 }
 
 /**
+ * Drop the downloaded weights and the live pipeline in the offscreen document.
+ * Settings are untouched, so the card keeps working; the next download starts
+ * from an empty Cache API.
+ */
+export async function clearLocalModelCache(): Promise<
+  BackgroundResponse<LocalModelCacheClearResult>
+> {
+  const response = await sendToOffscreen<LocalModelCacheClearResult>({
+    type: "local-model:clear-cache",
+  });
+  if (!response.ok) {
+    return { ok: false, error: { kind: "unknown", message: response.error.message } };
+  }
+  lastLocalProgress = { status: "idle", stage: "idle" };
+  return { ok: true, data: response.data };
+}
+
+/**
  * Run a real short generation through the offscreen pipeline. Unlike a status
  * check (which only knows whether weights are cached), this proves the WASM
  * runtime, the device backend, and the model all work.
@@ -530,6 +549,7 @@ export async function testLocalModel(
     stage: "ready",
     percent: 100,
     device: response.data.device,
+    dtype: response.data.dtype,
   };
   return { ok: true, data: response.data };
 }

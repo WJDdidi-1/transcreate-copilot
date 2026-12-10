@@ -1,10 +1,22 @@
 import { browser } from "wxt/browser";
 import type {
+  LocalModelCacheClearResult,
   LocalModelProgress,
   LocalModelStatus,
   LocalModelTestResult,
 } from "../../lib/engine-contract";
-import { deviceOrder, fallbackDevice, type LocalModelDevice } from "../../lib/local-model";
+import {
+  DEFAULT_LOCAL_MODEL_ID,
+  deviceOrder,
+  dtypeForDevice,
+  fallbackDevice,
+  pipelineOptions,
+  releasePipeline,
+  transformersCacheNames,
+  type LocalModelDevice,
+  type LocalModelDtype,
+  type PipelineSlot,
+} from "../../lib/local-model";
 
 /**
  * Offscreen host for the optional local ONNX model.
@@ -28,18 +40,30 @@ type TextGenerator = ((
 interface LoadedGenerator {
   generator: TextGenerator;
   device: LocalModelDevice;
+  /** The forced 4-bit dtype passed to `pipeline()` for this backend. */
+  dtype: LocalModelDtype;
   modelId: string;
+  /** Releases the pipeline's execution provider and buffers. */
+  dispose?: () => Promise<void> | void;
 }
 
 const CACHE_NAME = "transformers-cache";
-const DEFAULT_MODEL_ID = "onnx-community/Qwen2.5-1.5B-Instruct";
+const DEFAULT_MODEL_ID = DEFAULT_LOCAL_MODEL_ID;
 const OFFSCREEN_TARGET = "offscreen";
 const TEST_PROMPT =
   "Reply with one short, friendly sentence that confirms the local model is working.";
 
-let loaded: LoadedGenerator | null = null;
-let loadingPromise: Promise<LoadedGenerator> | null = null;
-let loadingModelId: string | null = null;
+/**
+ * One slot owns the live pipeline. Keeping the promise and its model id beside
+ * the entry lets a cache clear or a WebGPU→WASM retry release all three in one
+ * place, so two backends are never resident at once.
+ */
+const slot: PipelineSlot<LoadedGenerator> = {
+  loaded: null,
+  loadingPromise: null,
+  loadingModelId: null,
+};
+
 /** Device that worked for this session, reused when the pipeline is rebuilt. */
 let sessionDevice: LocalModelDevice | null = null;
 let lastError: string | undefined;
@@ -140,45 +164,46 @@ async function createGenerator(
   modelId: string,
   device: LocalModelDevice,
 ): Promise<LoadedGenerator> {
+  // `pipelineOptions` is the single source of truth: an explicit q4f16 on
+  // WebGPU, q4 on WASM, and an assertion that refuses fp32/auto. Omitting
+  // `dtype` here would silently load multi-GB fp32 weights and abort with
+  // `std::bad_alloc`.
+  const { device: resolvedDevice, dtype } = pipelineOptions(device);
   const generator = (await transformers.pipeline("text-generation", modelId, {
-    device,
-    // q4 keeps the 1.5B model around 1 GB; it works on both the WebGPU and the
-    // WASM EP in onnxruntime-web 1.31.
-    dtype: "q4",
+    device: resolvedDevice,
+    dtype,
     progress_callback: readProgressEvent,
   })) as unknown as TextGenerator;
-  return { generator, device, modelId };
-}
-
-async function disposeGenerator(entry: LoadedGenerator | null): Promise<void> {
-  if (!entry) {
-    return;
-  }
-  try {
-    await entry.generator.dispose?.();
-  } catch {
-    // Releasing an EP is best-effort; the next pipeline creates a new one.
-  }
+  return {
+    generator,
+    device: resolvedDevice,
+    dtype,
+    modelId,
+    dispose: typeof generator.dispose === "function" ? () => generator.dispose?.() : undefined,
+  };
 }
 
 /**
  * Load the pipeline, trying WebGPU first and falling back to a single WASM
  * attempt. `forcedDevice` is used for the retry after an execution failure so
  * the session sticks to the device that actually works.
+ *
+ * A live pipeline for the same model is reused, so repeated test clicks and
+ * rewrites never allocate a second copy of the weights.
  */
 async function loadGenerator(
   modelId: string,
   forcedDevice?: LocalModelDevice,
 ): Promise<LoadedGenerator> {
-  if (loaded && loaded.modelId === modelId && (!forcedDevice || loaded.device === forcedDevice)) {
-    return loaded;
+  const current = slot.loaded;
+  if (current && current.modelId === modelId && (!forcedDevice || current.device === forcedDevice)) {
+    return current;
   }
-  if (loadingPromise && loadingModelId === modelId && !forcedDevice) {
-    return loadingPromise;
+  if (!forcedDevice && slot.loadingPromise && slot.loadingModelId === modelId) {
+    return slot.loadingPromise;
   }
 
-  loadingModelId = modelId;
-  loadingPromise = (async () => {
+  const promise = (async () => {
     publish({ status: "loading", stage: "load", percent: 0, message: undefined });
     const transformers: TransformersModule = await import("@huggingface/transformers");
     configureOnnxRuntime(transformers);
@@ -192,12 +217,16 @@ async function loadGenerator(
 
     const failures: string[] = [];
     for (const device of devices) {
+      const dtype = dtypeForDevice(device);
       try {
-        publish({ status: "loading", stage: "load", percent: 0, device });
-        await disposeGenerator(loaded);
-        loaded = null;
+        publish({ status: "loading", stage: "load", percent: 0, device, dtype });
+        // Never build a second backend while the previous one is still
+        // resident; this includes the failed attempt from the last iteration.
+        // The in-flight promise stays so concurrent callers still share this
+        // single load instead of starting a competing one.
+        await releasePipeline(slot, { keepLoadingState: true });
         const entry = await createGenerator(transformers, modelId, device);
-        loaded = entry;
+        slot.loaded = entry;
         sessionDevice = device;
         lastError = undefined;
         publish({
@@ -205,17 +234,23 @@ async function loadGenerator(
           stage: "ready",
           percent: 100,
           device,
+          dtype,
           message: undefined,
         });
         return entry;
       } catch (error) {
+        // A partial pipeline may have allocated an EP before throwing; drop
+        // every reference before the next device is attempted.
+        await releasePipeline(slot, { keepLoadingState: true });
         const message = error instanceof Error ? error.message : String(error);
-        failures.push(`${device}: ${message}`);
+        failures.push(`${device} (${dtype}): ${message}`);
+        const next = fallbackDevice(device);
         publish({
           status: "loading",
           stage: "load",
           percent: 0,
-          device,
+          device: next ?? device,
+          dtype: next ? dtypeForDevice(next) : dtype,
           message: `${device} failed, trying the next backend: ${message}`,
         });
       }
@@ -229,15 +264,24 @@ async function loadGenerator(
     );
   })();
 
+  slot.loadingModelId = modelId;
+  slot.loadingPromise = promise;
+
   try {
-    return await loadingPromise;
+    return await promise;
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     publish({ status: "error", stage: "error", message: lastError });
     throw error;
   } finally {
-    loadingPromise = null;
-    loadingModelId = null;
+    // Only clear the slot if it still points at this load; a concurrent cache
+    // clear may already have replaced or dropped it.
+    if (slot.loadingPromise === promise) {
+      slot.loadingPromise = null;
+    }
+    if (slot.loadingModelId === modelId) {
+      slot.loadingModelId = null;
+    }
   }
 }
 
@@ -247,9 +291,15 @@ async function runGeneration(
   system: string,
   user: string,
   maxNewTokens: number,
-): Promise<{ text: string; device: LocalModelDevice }> {
+): Promise<{ text: string; device: LocalModelDevice; dtype: LocalModelDtype }> {
   let entry = await loadGenerator(modelId);
-  publish({ status: "loading", stage: "generate", percent: undefined, device: entry.device });
+  publish({
+    status: "loading",
+    stage: "generate",
+    percent: undefined,
+    device: entry.device,
+    dtype: entry.dtype,
+  });
 
   const run = (target: LoadedGenerator) =>
     target.generator(
@@ -278,14 +328,23 @@ async function runGeneration(
       status: "loading",
       stage: "load",
       device: fallback,
+      dtype: dtypeForDevice(fallback),
       message: `${entry.device} generation failed, retrying on ${fallback}: ${
         error instanceof Error ? error.message : String(error)
       }`,
     });
-    await disposeGenerator(entry);
-    loaded = null;
+    // Release the failed WebGPU pipeline (its execution provider, buffers and
+    // cached promise) before the WASM pipeline allocates anything. Without
+    // this, both copies of the weights are resident at the same time.
+    await releasePipeline(slot);
     entry = await loadGenerator(modelId, fallback);
-    publish({ status: "loading", stage: "generate", percent: undefined, device: entry.device });
+    publish({
+      status: "loading",
+      stage: "generate",
+      percent: undefined,
+      device: entry.device,
+      dtype: entry.dtype,
+    });
     output = await run(entry);
   }
 
@@ -294,17 +353,23 @@ async function runGeneration(
     stage: "ready",
     percent: 100,
     device: entry.device,
+    dtype: entry.dtype,
     message: undefined,
   });
-  return { text: extractText(output), device: entry.device };
+  return { text: extractText(output), device: entry.device, dtype: entry.dtype };
 }
 
 async function isModelCached(modelId: string): Promise<boolean> {
-  if (loaded && loaded.modelId === modelId) {
+  if (slot.loaded && slot.loaded.modelId === modelId) {
     return true;
   }
   try {
     if (typeof caches === "undefined") {
+      return false;
+    }
+    // `caches.open` creates a missing cache; never turn a status check into a
+    // write, especially right after the user cleared the cache.
+    if (!(await caches.has(CACHE_NAME))) {
       return false;
     }
     const cache = await caches.open(CACHE_NAME);
@@ -317,14 +382,58 @@ async function isModelCached(modelId: string): Promise<boolean> {
 
 async function status(modelId: string): Promise<LocalModelStatus> {
   const downloaded = await isModelCached(modelId);
+  const device = slot.loaded?.device ?? sessionDevice ?? undefined;
   return {
     supported: true,
     downloaded,
     modelId,
-    device: loaded?.device ?? sessionDevice ?? undefined,
+    device,
+    dtype: slot.loaded?.dtype ?? (device ? dtypeForDevice(device) : undefined),
     message: lastError,
     progress: { ...progress },
   };
+}
+
+/**
+ * Drop the live pipeline, the device memo, progress and every transformers
+ * cache. Settings live in chrome.storage and are untouched, so the card keeps
+ * working without a reload and only the weights have to be downloaded again.
+ */
+async function clearModelCache(): Promise<LocalModelCacheClearResult> {
+  // Release the execution provider first: deleting the Cache API entries does
+  // not free the buffers of a pipeline that is still loaded.
+  await releasePipeline(slot);
+  sessionDevice = null;
+  lastError = undefined;
+  progress = { status: "idle", stage: "idle" };
+
+  const deleted: string[] = [];
+  const failed: string[] = [];
+
+  if (typeof caches === "undefined") {
+    failed.push("The Cache API is unavailable in this browser.");
+  } else {
+    let names: string[] = transformersCacheNames([]);
+    try {
+      names = transformersCacheNames(await caches.keys());
+    } catch (error) {
+      failed.push(
+        `Could not list caches: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    for (const name of names) {
+      try {
+        if (await caches.delete(name)) {
+          deleted.push(name);
+        }
+      } catch (error) {
+        failed.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  publish({ status: "idle", stage: "idle", percent: undefined, device: undefined, message: undefined });
+  return { deleted, failed };
 }
 
 function extractText(output: unknown): string {
@@ -394,9 +503,11 @@ async function handle(message: OffscreenMessage): Promise<
 
       case "local-model:test": {
         // Prove an actual generation, not just that the weights are cached.
+        // A live pipeline (and a live load promise) is reused, so repeated
+        // clicks do not allocate the model again.
         const started = performance.now();
         const cachedBefore = await isModelCached(modelId);
-        const { text, device } = await runGeneration(
+        const { text, device, dtype } = await runGeneration(
           modelId,
           "You are a concise assistant.",
           TEST_PROMPT,
@@ -405,6 +516,7 @@ async function handle(message: OffscreenMessage): Promise<
         const result: LocalModelTestResult = {
           text,
           device,
+          dtype,
           elapsedMs: Math.round(performance.now() - started),
           cachedBefore,
           modelId,
@@ -412,6 +524,9 @@ async function handle(message: OffscreenMessage): Promise<
         lastError = undefined;
         return { ok: true, data: result };
       }
+
+      case "local-model:clear-cache":
+        return { ok: true, data: await clearModelCache() };
 
       case "local-model:generate": {
         const system = typeof message.system === "string" ? message.system : "";

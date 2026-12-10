@@ -12,6 +12,7 @@ import {
   type UiLanguagePreference,
 } from "@transcreate/core";
 import { browser } from "wxt/browser";
+import { DEFAULT_LOCAL_MODEL_ID } from "./local-model";
 import { DEFAULT_SHORTCUT, isValidShortcut } from "./shortcut";
 import {
   DEFAULT_TRIGGERS,
@@ -33,7 +34,7 @@ export interface ApiProfile {
   model: string;
 }
 
-export const DEFAULT_LOCAL_MODEL_ID = "onnx-community/Qwen2.5-1.5B-Instruct";
+export { DEFAULT_LOCAL_MODEL_ID };
 
 export interface ExtensionSettings {
   /** Multiple saved OpenAI-compatible endpoints. */

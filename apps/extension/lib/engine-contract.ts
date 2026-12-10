@@ -1,6 +1,6 @@
 import type { BrowserAiAvailability } from "@transcreate/core";
 import type { SilentEngineId } from "./engine-router";
-import type { LocalModelDevice } from "./local-model";
+import type { LocalModelDevice, LocalModelDtype } from "./local-model";
 
 export type DirectEngineId = SilentEngineId;
 export type EngineId = SilentEngineId;
@@ -40,6 +40,8 @@ export interface LocalModelProgress {
   message?: string;
   /** Device the runtime picked for the active load or generation. */
   device?: LocalModelDevice;
+  /** Forced 4-bit dtype passed to `pipeline()` for that device. */
+  dtype?: LocalModelDtype;
 }
 
 export interface LocalModelStatus {
@@ -47,6 +49,8 @@ export interface LocalModelStatus {
   downloaded: boolean;
   modelId: string;
   device?: LocalModelDevice;
+  /** Forced 4-bit dtype for `device`; shown as `WebGPU · q4f16`. */
+  dtype?: LocalModelDtype;
   message?: string;
   progress?: LocalModelProgress;
 }
@@ -59,10 +63,18 @@ export interface LocalModelStatus {
 export interface LocalModelTestResult {
   text: string;
   device: LocalModelDevice;
+  /** Forced 4-bit dtype used by the pipeline that produced this result. */
+  dtype: LocalModelDtype;
   elapsedMs: number;
   /** Whether weights were already cached before this run started. */
   cachedBefore: boolean;
   modelId: string;
+}
+
+/** What `caches.delete()` actually removed during a cache clear. */
+export interface LocalModelCacheClearResult {
+  deleted: string[];
+  failed: string[];
 }
 
 export interface EngineStatus {

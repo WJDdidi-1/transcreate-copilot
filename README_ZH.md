@@ -226,7 +226,7 @@ pnpm dev:extension
 | **1** | 自定义 API Key | Base URL、Key、模型 | 最快。任意 OpenAI 兼容端点（OpenAI、OpenRouter、Groq、自建网关）。不弹窗、不跳转。 |
 | **2** | 本机 Ollama | 安装 Ollama、`ollama serve`、拉取模型 | 自动探测 `/api/tags`，调用本地 OpenAI 兼容 `/v1/chat/completions`。数据不离开本机。 |
 | **3** | Chrome 内置 AI | 支持 `LanguageModel` 的 Chrome 与已下载模型 | 完全在设备端生成，设置页显示可用性。 |
-| **4** | 离线 ONNX 模型 | 无需配置；首次使用时下载一次 | 在 **offscreen 文档**中通过 `@huggingface/transformers` 运行 `onnx-community/Qwen2.5-1.5B-Instruct`（优先 WebGPU，否则 WASM）。之后从缓存离线运行。 |
+| **4** | 离线 ONNX 模型 | 无需配置；首次使用时下载一次 | 在 **offscreen 文档**中通过 `@huggingface/transformers` 运行 `onnx-community/Qwen2.5-0.5B-Instruct`（优先 WebGPU，否则 WASM），始终使用 4 位权重（WebGPU 用 `q4f16`，WASM 用 `q4`），下载体积约 450 MB。之后从缓存离线运行。 |
 
 结果会标明由哪个引擎生成；如果四层全部失败，输入框保持不变，结果条显示可操作的错误，而不是崩溃。
 
@@ -259,7 +259,7 @@ ollama pull llama3.2
 
 #### 本地离线模型
 
-第四个引擎是可选的，并且完全懒加载。只有 offscreen 文档真正执行改写时才会导入 `@huggingface/transformers`；设置页也可以提前下载。模型权重从 Hugging Face **只下载一次**（默认 `onnx-community/Qwen2.5-1.5B-Instruct`，可修改），存入浏览器缓存，之后离线复用。首次改写会把下载进度（百分比和字节数）实时推送到页面结果条。
+第四个引擎是可选的，并且完全懒加载。只有 offscreen 文档真正执行改写时才会导入 `@huggingface/transformers`；设置页也可以提前下载。模型权重从 Hugging Face **只下载一次**（默认 `onnx-community/Qwen2.5-0.5B-Instruct`，可通过 0.5B/1.5B 预设一键切换），存入浏览器缓存，之后离线复用。两种后端都强制加载 4 位权重，0.5B 模型仅约 450 MB，避免多 GB 的 fp32 权重导致运行时内存溢出。首次改写会把下载进度（百分比和字节数）实时推送到页面结果条；设置页的“清除缓存”会删除权重并重置正在运行的模型，不影响其他设置。
 
 ONNX Runtime 的 WASM 资源由 `apps/extension/scripts/copy-onnx-assets.mjs` 在构建时复制到 `public/onnx`，offscreen 页面通过 `env.backends.onnx.wasm.wasmPaths` 从扩展包内加载。扩展 CSP 为此加入了 `wasm-unsafe-eval`。如果 WebGPU/WASM 初始化失败，会显示清晰的“本地模型不可用”状态，输入框保持不变，错误显示在结果条里，不会让改写崩溃。
 

@@ -14,6 +14,7 @@ import type {
   BrowserAiDownloadState,
   EngineStatus,
   GenerateOutcome,
+  LocalModelCacheClearResult,
   LocalModelProgress,
   LocalModelStatus,
   LocalModelTestResult,
@@ -60,6 +61,7 @@ export type BackgroundRequest =
   | { type: "localmodel:status" }
   | { type: "localmodel:download" }
   | { type: "localmodel:test" }
+  | { type: "localmodel:clear-cache" }
   | { type: "ui:open-settings" };
 
 export interface BackgroundDataMap {
@@ -78,6 +80,7 @@ export interface BackgroundDataMap {
   "localmodel:status": LocalModelStatus;
   "localmodel:download": LocalModelStatus;
   "localmodel:test": LocalModelTestResult;
+  "localmodel:clear-cache": LocalModelCacheClearResult;
   "ui:open-settings": null;
 }
 

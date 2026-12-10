@@ -1,6 +1,7 @@
 import { listOllamaModels, testConnection } from "@transcreate/core";
 import { browser } from "wxt/browser";
 import {
+  clearLocalModelCache,
   downloadLocalModel,
   generateRewrite,
   generateTranscreate,
@@ -172,6 +173,9 @@ async function handleRequest(
       const settings = await loadSettings();
       return testLocalModel(settings);
     }
+
+    case "localmodel:clear-cache":
+      return clearLocalModelCache();
 
     case "ui:open-settings":
       await browser.runtime.openOptionsPage();

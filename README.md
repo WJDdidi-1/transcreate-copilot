@@ -254,7 +254,7 @@ readable note and falls through to the next:
 | **1** | Custom API key | Base URL, key, model | Fastest. Any OpenAI-compatible endpoint (OpenAI, OpenRouter, Groq, a self-hosted gateway). No UI popup, no navigation. |
 | **2** | Local Ollama | Install Ollama, run `ollama serve`, pull a model | Auto-detects `/api/tags` and calls the local OpenAI-compatible `/v1/chat/completions` endpoint. Nothing leaves the machine. |
 | **3** | Chrome built-in AI | A supported Chrome build and the on-device model | Runs `LanguageModel` fully on-device. Availability is shown in settings. |
-| **4** | Offline ONNX model | None; the first use downloads it once | `@huggingface/transformers` runs `onnx-community/Qwen2.5-1.5B-Instruct` in an **offscreen document** (WebGPU when available, WASM otherwise). Cached afterwards, so later rewrites are 100% offline. |
+| **4** | Offline ONNX model | None; the first use downloads it once | `@huggingface/transformers` runs `onnx-community/Qwen2.5-0.5B-Instruct` in an **offscreen document** (WebGPU when available, WASM otherwise), always with 4-bit weights (`q4f16` on WebGPU, `q4` on WASM) so the download stays near 450 MB. Cached afterwards, so later rewrites are 100% offline. |
 
 The result names the engine that produced it, both in the drawer and in the in-place bar. If all
 four fail, the field is left untouched and the bar shows an actionable message instead of a crash.
@@ -305,9 +305,12 @@ serve`) instead of crashing.
 
 The fourth engine is optional and lazy. `@huggingface/transformers` is imported only when the
 offscreen document actually runs a rewrite; the settings page can pre-download it. Model weights
-come from Hugging Face **once** (`onnx-community/Qwen2.5-1.5B-Instruct` by default, configurable),
-are stored in the browser cache, and are reused offline afterwards. The first rewrite streams
-download progress (percent and bytes) to the in-page bar.
+come from Hugging Face **once** (`onnx-community/Qwen2.5-0.5B-Instruct` by default, configurable
+with one-click 0.5B/1.5B presets), are stored in the browser cache, and are reused offline
+afterwards. Both backends load 4-bit weights, which keeps the 0.5B model near 450 MB instead of
+multi-GB fp32 and avoids the runtime's out-of-memory abort. The first rewrite streams download
+progress (percent and bytes) to the in-page bar, and **Clear cache** in settings removes the
+weights and the live pipeline without touching any other setting.
 
 The ONNX Runtime WASM assets are copied from `node_modules` into `public/onnx` at build time by
 `apps/extension/scripts/copy-onnx-assets.mjs`, then loaded from the extension package via

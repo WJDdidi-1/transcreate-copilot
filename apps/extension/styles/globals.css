@@ -42,25 +42,55 @@ html[data-surface="popup"] body {
   overflow: hidden;
 }
 
-/* The options page is a normal document, but Chrome's embedded options view
-   can open flush against the window edge or at a remembered offset. Paint the
-   same dark surface as the page (so no white strip shows in light mode) and
-   give the shell an explicit, safe-area-aware top inset. The page scrolls, the
-   header does not sit under the edge, and the content never shifts. */
-html[data-surface="options"] {
+/*
+ * Options page geometry.
+ *
+ * A full-document scroll root is the reason the top bar could still be clipped:
+ * Chrome restores the previous document offset before React mounts, so the
+ * first paint could start a few pixels down and cut the header. The document is
+ * now a fixed viewport with no scroll of its own; the shell is a flex column
+ * whose header is a `flex: 0 0 auto` sibling of the single inner scroller. The
+ * header therefore cannot be scrolled, clipped, or shifted by scroll
+ * restoration, and its safe-area-aware top inset survives notches and folded
+ * windows. The same dark surface is painted in light and dark themes.
+ */
+html[data-surface="options"],
+html[data-surface="options"] body {
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: #060a12;
-  scroll-padding-top: 1rem;
 }
 
-html[data-surface="options"] body {
-  min-height: 100dvh;
-  background: #060a12;
+html[data-surface="options"] #root {
+  height: 100%;
 }
 
 .tc-options-shell {
-  min-height: 100dvh;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tc-options-topbar {
+  flex: 0 0 auto;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+  padding-bottom: 0.75rem;
+  background: #060a12;
+}
+
+.tc-options-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-top: 0.75rem;
 }
 
 /*

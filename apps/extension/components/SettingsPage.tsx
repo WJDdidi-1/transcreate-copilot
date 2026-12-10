@@ -7,7 +7,7 @@ import {
   type OllamaModel,
   type TranscreateTone,
 } from "@transcreate/core";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { browser } from "wxt/browser";
 import type {
   BrowserAiDownloadState,
@@ -17,7 +17,12 @@ import type {
 } from "../lib/engine-contract";
 import { planSilentEngines, type SilentEngineId } from "../lib/engine-router";
 import { systemLanguageTag, useI18n } from "../lib/i18n";
-import { deviceLabel, trimModelOutput } from "../lib/local-model";
+import {
+  LOCAL_MODEL_PRESETS,
+  deviceRuntimeLabel,
+  presetModelId,
+  trimModelOutput,
+} from "../lib/local-model";
 import { describeError, sendBackground, type BackgroundError } from "../lib/messaging";
 import {
   DEFAULT_PROFILE,
@@ -202,6 +207,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     modelId: DEFAULT_SETTINGS.localModelId,
   });
   const [localDownloading, setLocalDownloading] = useState(false);
+  const [clearingCache, setClearingCache] = useState(false);
   const [localTest, setLocalTest] = useState<{
     running: boolean;
     result?: LocalModelTestResult;
@@ -218,6 +224,9 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     apiKey: "",
     model: DEFAULT_PROFILE.model,
   });
+
+  /** The options page's own scroll container; the document itself never scrolls. */
+  const optionsScrollRef = useRef<HTMLDivElement | null>(null);
 
   function applyDraft(profile: {
     id: string;
@@ -320,9 +329,9 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     document.documentElement.lang = locale;
   }, [t, locale]);
 
-  // The embedded options view can open at a remembered offset. Reset both
-  // scroll roots whenever the page finishes loading so the header is always
-  // fully visible at the top inset, in light and dark themes alike.
+  // The options shell owns the only scroll container; the document root itself
+  // never scrolls. Reset that container (and any restored document offset)
+  // whenever loading finishes, so the top bar is fully visible on first paint.
   useEffect(() => {
     if (variant !== "options") {
       return;
@@ -330,6 +339,9 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    if (optionsScrollRef.current) {
+      optionsScrollRef.current.scrollTop = 0;
+    }
   }, [variant, loading]);
 
   useEffect(() => {
@@ -560,7 +572,60 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
       return;
     }
     setLocalTest({ running: false, result: response.data });
-    setLocalStatus((current) => ({ ...current, device: response.data.device }));
+    setLocalStatus((current) => ({
+      ...current,
+      device: response.data.device,
+      dtype: response.data.dtype,
+    }));
+    void refreshStatus();
+  }
+
+  /**
+   * Wipe the downloaded weights and the live pipeline. Settings live in
+   * chrome.storage, so nothing else is affected and no reload is needed.
+   */
+  async function clearLocalCache() {
+    setClearingCache(true);
+    setFeedback(null);
+    const response = await sendBackground({ type: "localmodel:clear-cache" });
+    setClearingCache(false);
+
+    if (!response.ok) {
+      setFeedback({
+        kind: "error",
+        title: t("settings.localModel.clearCacheFailed", {
+          message: feedbackText(response.error),
+        }),
+      });
+      return;
+    }
+
+    const { deleted, failed } = response.data;
+    // Reset the visible state immediately; the next status poll confirms it.
+    setLocalTest({ running: false });
+    setLocalStatus((current) => ({
+      ...current,
+      downloaded: false,
+      device: undefined,
+      dtype: undefined,
+      message: undefined,
+      progress: { status: "idle", stage: "idle" },
+    }));
+
+    if (failed.length > 0) {
+      setFeedback({
+        kind: "error",
+        title: t("settings.localModel.clearCacheFailed", { message: failed.join("; ") }),
+      });
+    } else if (deleted.length === 0) {
+      setFeedback({ kind: "success", title: t("settings.localModel.clearCacheEmpty") });
+    } else {
+      setFeedback({
+        kind: "success",
+        title: t("settings.localModel.clearCacheSuccess"),
+        detail: deleted.join(", "),
+      });
+    }
     void refreshStatus();
   }
 
@@ -771,6 +836,35 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
     );
   }
 
+  const isOptions = variant === "options";
+
+  // Rendered as the options page's non-scrolling top bar, or inside the popup's
+  // own column. The top bar is a flex sibling of the only scroller, so it can
+  // never be pushed under the window edge or clipped by a restored offset.
+  const headerBar = (
+    <header
+      className={`flex items-start justify-between gap-3 ${
+        isOptions ? "mx-auto w-full max-w-3xl" : ""
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-[13px] font-black tracking-tight text-ink-950 shadow-lg shadow-cyan-500/20">
+          TC
+        </div>
+        <div>
+          <h1 className="text-[15px] font-semibold tracking-tight text-white">{t("app.name")}</h1>
+          <p className="text-[11px] text-slate-400">{t("settings.subtitle")}</p>
+        </div>
+      </div>
+      <span
+        className={`mt-0.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${modeBadge.tone}`}
+      >
+        <span className={`h-1.5 w-1.5 rounded-full ${modeBadge.dot}`} />
+        {modeBadge.text}
+      </span>
+    </header>
+  );
+
   return (
     <div
       className={
@@ -779,26 +873,16 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           : "tc-options-shell w-full bg-ink-950 text-slate-100"
       }
     >
-      <div className={variant === "popup" ? "p-5" : "mx-auto w-full max-w-3xl px-6 pb-6"}>
-        <header className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-cyan-300 to-emerald-400 text-[13px] font-black tracking-tight text-ink-950 shadow-lg shadow-cyan-500/20">
-              TC
-            </div>
-            <div>
-              <h1 className="text-[15px] font-semibold tracking-tight text-white">{t("app.name")}</h1>
-              <p className="text-[11px] text-slate-400">{t("settings.subtitle")}</p>
-            </div>
-          </div>
-          <span
-            className={`mt-0.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${modeBadge.tone}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${modeBadge.dot}`} />
-            {modeBadge.text}
-          </span>
-        </header>
+      {isOptions ? <div className="tc-options-topbar">{headerBar}</div> : null}
 
-        <form
+      <div
+        ref={isOptions ? optionsScrollRef : undefined}
+        className={isOptions ? "tc-options-scroll" : "p-5"}
+      >
+        <div className={isOptions ? "mx-auto w-full max-w-3xl px-6 pb-6" : undefined}>
+          {isOptions ? null : headerBar}
+
+          <form
           onSubmit={(event) => {
             void handleSave(event);
           }}
@@ -1250,6 +1334,31 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                   value={settings.localModelId}
                   onChange={(event) => update("localModelId", event.target.value)}
                 />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {LOCAL_MODEL_PRESETS.map((preset) => {
+                    const active = settings.localModelId.trim() === preset.modelId;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => update("localModelId", presetModelId(preset.id))}
+                        aria-pressed={active}
+                        className={`rounded-full border px-2.5 py-1 text-[10px] font-medium transition ${
+                          active
+                            ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-100"
+                            : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]"
+                        }`}
+                      >
+                        {preset.id === "0.5b"
+                          ? t("settings.localModel.presetFast")
+                          : t("settings.localModel.presetBalanced")}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+                  {t("settings.localModel.quantNote")}
+                </p>
               </Field>
 
               <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
@@ -1267,7 +1376,9 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                 </span>
                 {localStatus.device ? (
                   <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-slate-400">
-                    {t("settings.localModel.runtime", { device: localStatus.device })}
+                    {t("settings.localModel.runtime", {
+                      device: deviceRuntimeLabel(localStatus.device, localStatus.dtype),
+                    })}
                   </span>
                 ) : null}
               </div>
@@ -1291,6 +1402,13 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                       ? t("settings.localModel.downloading", { percent: localPercent })
                       : t("inline.loading")}
                   </p>
+                  {localProgress?.device ? (
+                    <p className="text-[10px] text-slate-500">
+                      {t("settings.localModel.runtime", {
+                        device: deviceRuntimeLabel(localProgress.device, localProgress.dtype),
+                      })}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1330,22 +1448,41 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                   <p className="text-[10.5px] leading-relaxed text-slate-500">
                     {t("settings.localModel.testHint")}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void testLocalInference();
-                    }}
-                    disabled={localTest.running || localDownloading}
-                    aria-busy={localTest.running}
-                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/15 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {localTest.running ? (
-                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-200/30 border-t-emerald-200" />
-                    ) : null}
-                    {localTest.running
-                      ? t("settings.localModel.testing")
-                      : t("settings.localModel.test")}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void testLocalInference();
+                      }}
+                      disabled={localTest.running || localDownloading || clearingCache}
+                      aria-busy={localTest.running}
+                      className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/15 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {localTest.running ? (
+                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-200/30 border-t-emerald-200" />
+                      ) : null}
+                      {localTest.running
+                        ? t("settings.localModel.testing")
+                        : t("settings.localModel.test")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void clearLocalCache();
+                      }}
+                      disabled={clearingCache || localTest.running || localDownloading}
+                      aria-busy={clearingCache}
+                      className="inline-flex items-center gap-2 rounded-xl border border-rose-400/25 bg-rose-400/10 px-3 py-2 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-400/15 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {clearingCache ? (
+                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-rose-200/30 border-t-rose-200" />
+                      ) : null}
+                      {t("settings.localModel.clearCache")}
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    {t("settings.localModel.clearCacheHint")}
+                  </p>
 
                   {localTest.running ? (
                     <p className="text-[10px] text-slate-500">
@@ -1362,7 +1499,10 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
                     >
                       <p className="font-semibold">
                         {t("settings.localModel.testSuccess", {
-                          device: deviceLabel(localTest.result.device),
+                          device: deviceRuntimeLabel(
+                            localTest.result.device,
+                            localTest.result.dtype,
+                          ),
                           seconds: (localTest.result.elapsedMs / 1000).toFixed(1),
                         })}
                       </p>
@@ -1718,6 +1858,7 @@ export default function SettingsPage({ variant }: SettingsPageProps) {
           <span>{t("settings.footerVersion")}</span>
           <span>{t("settings.footerPrivacy")}</span>
         </footer>
+        </div>
       </div>
     </div>
   );
