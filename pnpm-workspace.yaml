@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
 
-onlyBuiltDependencies:
-  - esbuild
+# pnpm 11 reads `allowBuilds` (the older `onlyBuiltDependencies` list is ignored).
+allowBuilds:
+  esbuild: true
