@@ -16,6 +16,8 @@ community playbooks, the slang decoder, and the audit loop.
 
 English | [简体中文](./README_ZH.md)
 
+![TransCreate Copilot terminal demo: a press-release draft scores 17/100, a plain rewrite scores 100/100, then the one-line npx command](docs/demo.gif)
+
 ## The first screen: same draft, three outcomes
 
 ### Reddit (r/SideProject)

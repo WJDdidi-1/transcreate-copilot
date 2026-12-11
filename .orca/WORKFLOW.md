@@ -3,6 +3,33 @@
 This is the operating loop for the repository. It exists because the owner shares three paid AI
 subscriptions with other projects: quota is a product constraint, not an optimization.
 
+## 0. Bot-first autonomy contract
+
+All work in this repository is executed end-to-end by the bot. That includes requirements,
+features, bug fixes, dependency and CI changes, test runs, demo re-recording, documentation,
+release notes, commits, pushes, PR creation, and merges.
+
+The owner is interrupted only for:
+
+- **external account approval** that requires their 2FA or identity, such as npm staged-publish
+  approval or a marketplace review;
+- **public posting under their name** where platform risk control applies (Show HN, Reddit,
+  X, Dev.to, V2EX, 小红书);
+- **a genuine product decision** that cannot be inferred from the repository or prior instructions.
+
+Everything else runs to completion first. Only when the whole loop is green does the bot send a
+short review checklist: what changed, what was verified, links, and the one or two items that
+actually need the owner.
+
+Definition of done for any change:
+
+1. `pnpm -r typecheck && pnpm -r test && pnpm -r build` pass locally;
+2. CI is green on `main`;
+3. docs and `RELEASE_NOTES.md` reflect the change;
+4. `docs/demo.gif` is re-recorded when CLI behavior or the install flow changes (keep it under
+   2 MB, `vhs docs/demo.tape`);
+5. the change is pushed, and a release/tag exists when the change is user-facing.
+
 ## 1. The three quota policies
 
 These are encoded in `packages/quota-router` and mirrored in `.orca/routing.json`.

@@ -13,6 +13,8 @@ Server。不调用外部 LLM API，不需要 API Key，没有后端。**
 
 [English](./README.md) | 简体中文
 
+![TransCreate Copilot 终端演示：发布会腔草稿 17/100，改写后 100/100，然后一行 npx 命令接入](docs/demo.gif)
+
 ## 第一屏：同一份草稿，三种结果
 
 ### Reddit（r/SideProject）
