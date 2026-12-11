@@ -10,9 +10,10 @@
     "safeDefaults": {
       "opencode-go": { "h5": 50, "weekly": 50, "d30": 50 },
       "antigravity-pro": { "h5": 70, "weekly": 70, "d30": 50 },
-      "zcode-max": { "h5": 60, "weekly": 75, "d30": 50 }
+      "zcode-max": { "h5": 60, "weekly": 75, "d30": 50 },
+      "gemini": { "h5": 50, "weekly": 50, "d30": 50 }
     },
-    "safeDefaultsRationale": "Never assume free quota. Keep the builder usable while placing both shared/scarce pools at their protection thresholds."
+    "safeDefaultsRationale": "Never assume free quota. Keep the builder usable while placing both shared/scarce pools at their protection thresholds. Gemini drafting defaults at 50/50, so drafting stays in the session unless live state says either guard window is above 70%."
   },
   "platforms": {
     "opencode-go": {
@@ -37,6 +38,16 @@
       "role": "zero-cost-rule-engine",
       "shared": false,
       "windows": []
+    },
+    "session-drafting": {
+      "role": "outbound-drafting-model",
+      "alias": "Gemini (session)",
+      "provider": "opencode-go",
+      "model": "opencode-go/gemini-4-argon",
+      "modelId": "gemini-4-argon",
+      "shared": false,
+      "windows": ["h5", "weekly", "d30"],
+      "note": "The only Gemini exposed by the session provider. The requested name Gemini Hydrogen does not exist in this session."
     }
   },
   "thresholds": {
@@ -60,6 +71,13 @@
         "weeklyRemainingAbove": 25,
         "h5RemainingAbove": 40
       }
+    },
+    "gemini": {
+      "draftingSkipWhen": {
+        "h5UsedAbove": 70,
+        "weeklyUsedAbove": 70
+      },
+      "exhaustedAtOrAbove": 100
     }
   },
   "tiers": [
@@ -107,6 +125,29 @@
       ]
     }
   ],
+  "intents": [
+    {
+      "id": "post_drafting",
+      "label": "Outbound post, article, and reply drafting",
+      "examples": ["social post draft", "Dev.to article draft", "Bluesky reply draft", "launch copy"],
+      "defaultPool": "opencode-go",
+      "model": "opencode-go/gemini-4-argon",
+      "alias": "Gemini (session)",
+      "fallbackChain": ["antigravity-pro", "local-static-fallback"],
+      "rules": [
+        "Draft in the current session on opencode-go/gemini-4-argon with the transcreate-social Skill, get_platform_playbook, and manage_creator_persona.",
+        "When the Gemini h5 or weekly window is above 70%, fall back to the T2 chain: antigravity-pro while 5h and weekly are below 70%, else local-static-fallback.",
+        "The draft must pass audit_social_post with score >= 85 and pass: true before growth-agent may publish or reply."
+      ]
+    }
+  ],
+  "draftingGate": {
+    "tool": "audit_social_post",
+    "minScore": 85,
+    "requirePass": true,
+    "before": "growth-agent publish or reply",
+    "onFailure": "revise in the session; never hand the draft to growth-agent"
+  },
   "reviewNodes": {
     "securityArchitectureDiff": {
       "tier": "T3_CRITICAL_FIX",

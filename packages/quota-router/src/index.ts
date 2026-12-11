@@ -1,7 +1,10 @@
 export {
   createSafeDefaultSnapshot,
+  DRAFTING_POLICY,
+  ESTIMATED_DRAFTING_USAGE,
   ESTIMATED_USAGE,
   SAFE_DEFAULT_USAGE,
+  SESSION_DRAFTING_MODEL,
   THRESHOLDS,
   TIER_POLICIES,
   ZERO_USAGE,
@@ -9,12 +12,15 @@ export {
 export type { TierPolicy } from "./config.js";
 
 export {
+  geminiUsage,
   isAntigravityAvailable,
   isAntigravityExhausted,
+  isGeminiDraftingAvailable,
   isOpencodeTappedOut,
   isZcodeBurstEligible,
   isZcodeWeeklyProtected,
   route,
+  routePostDrafting,
 } from "./router.js";
 
 export {
@@ -29,14 +35,18 @@ export type { OrcaPaths, SnapshotLoadResult } from "./snapshot.js";
 export { appendUsageRecord, readUsageLog } from "./usage-log.js";
 
 export {
+  draftingModelSchema,
   platformUsageSchema,
   quotaPlatformIdSchema,
   quotaSnapshotSchema,
   routeModelSchema,
+  taskIntentSchema,
   taskTierSchema,
   usageWindowSchema,
 } from "./types.js";
 export type {
+  DraftingDecision,
+  DraftingModel,
   PlatformUsage,
   QuotaFacts,
   QuotaPlatformId,
@@ -44,6 +54,7 @@ export type {
   RouteDecision,
   RouteModel,
   RouteOptions,
+  TaskIntent,
   TaskTier,
   UsageLogRecord,
   UsageWindow,

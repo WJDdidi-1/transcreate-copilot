@@ -5,6 +5,7 @@ import {
   postDevtoComment,
   postThread,
   postTweet,
+  replyToBlueskyPost,
   replyToRedditThing,
 } from "../connectors/index.js";
 import type {
@@ -72,7 +73,38 @@ async function defaultSend(
     }
     case "devto": {
       const articleId = item.context?.articleId ?? config.devto.articleId ?? "";
-      return postDevtoComment(config.devto, articleId, body, { fetchImpl });
+      return postDevtoComment(config.devto, articleId, body, {
+        fetchImpl,
+        parentId: item.context?.commentId,
+      });
+    }
+    case "bluesky": {
+      const parentUri = item.context?.replyParentUri ?? item.id;
+      const parentCid = item.context?.replyParentCid ?? "";
+      if (!parentCid) {
+        return {
+          ok: false,
+          dryRun: false,
+          error: {
+            code: "INVALID_INPUT",
+            message: "Bluesky reply needs the notification cid in the feedback context.",
+          },
+        };
+      }
+      const rootUri = item.context?.replyRootUri;
+      const rootCid = item.context?.replyRootCid;
+      const result = await replyToBlueskyPost(
+        config.bluesky,
+        { uri: parentUri, cid: parentCid },
+        body,
+        {
+          fetchImpl,
+          ...(rootUri && rootCid ? { root: { uri: rootUri, cid: rootCid } } : {}),
+        },
+      );
+      return result.ok
+        ? { ok: true, dryRun: result.dryRun, data: { id: result.data.uri } }
+        : result;
     }
     case "github": {
       if (item.context?.discussionNumber) {

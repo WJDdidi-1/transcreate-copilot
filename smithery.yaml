@@ -1,0 +1,14 @@
+# Smithery configuration: https://smithery.ai/docs/config#smitheryyaml
+#
+# The published package is self-contained: the MCP server bundles @transcreate/core
+# and needs no API key, no local build, and no network access at runtime.
+startCommand:
+  type: stdio
+  configSchema:
+    # No configuration is required. Persona storage is optional and local.
+    type: object
+    properties: {}
+    additionalProperties: false
+  commandFunction: |-
+    (config) => ({ command: 'npx', args: ['-y', 'transcreate-mcp-server'] })
+  exampleConfig: {}

@@ -8,8 +8,8 @@ connector writes anything unless both `DRY_RUN=false` and (for replies) `AUTO_RE
 
 1. **Campaign generation** — writes real launch files for X, r/SideProject, r/OpenSource, Dev.to,
    V2EX, and 小红书 into `campaigns/v0.1-launch/`. No invented metrics, users, or testimonials.
-2. **Feedback polling** — reads X mentions, Reddit comments, Dev.to comments, GitHub issues, and
-   GitHub Discussions.
+2. **Feedback polling** — reads X mentions, Reddit comments, Dev.to comments, Bluesky mentions and
+   replies, GitHub issues, and GitHub Discussions.
 3. **Local-first classification** — bug, feature request, "translation feels off", praise, spam,
    question. Ambiguous items may escalate to OpenCode Go at `T1_ROUTINE`, and only while the quota
    router still allows that pool.
@@ -22,12 +22,25 @@ connector writes anything unless both `DRY_RUN=false` and (for replies) `AUTO_RE
 ```sh
 pnpm growth:campaign     # regenerate campaigns/v0.1-launch/
 pnpm growth:poll         # poll + classify + draft; writes local fixtures/tasks
+pnpm growth:status       # per-platform configured/missing + connectivity (no secrets)
+pnpm growth:status -- --json
 ```
 
-Both build `@transcreate/core`, `@transcreate/quota-router`, and this package first.
+All three build `@transcreate/core`, `@transcreate/quota-router`, and this package first.
 
 Set `DRY_RUN=false` to enable external writes, and `AUTO_REPLY=true` to send drafted replies.
 Read the drafts in the poll output before enabling either.
+
+## Drafting chain
+
+`growth-agent` does not compose final copy. A draft is written in the current session on
+`opencode-go/gemini-4-argon` with the `transcreate-social` Skill, `get_platform_playbook`, and
+`manage_creator_persona`, then it must pass `audit_social_post` with **score >= 85 and
+`pass: true`**. Only a gated draft is passed here for publishing or replying.
+
+The quota router exposes the route as `post_drafting`: Gemini while its h5 and weekly windows are at
+or below 70%, then `antigravity-pro` while that pool is under 70%, then `local-static-fallback`.
+"Gemini Hydrogen" does not exist in this session; `opencode-go/gemini-4-argon` is the real id.
 
 ## Connectors
 
@@ -35,7 +48,8 @@ Read the drafts in the poll output before enabling either.
 | --- | --- | --- | --- | --- |
 | X / Twitter | `postTweet`, `postThread` | mentions | reply tweet | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET`, optional `X_BEARER_TOKEN`, `X_USER_ID` |
 | Reddit | `submitRedditPost` | subreddit comments | comment reply | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD`, `REDDIT_USER_AGENT`, `REDDIT_SUBREDDIT` |
-| Dev.to | `publishDevtoArticle` | article comments | article comment | `DEVTO_API_KEY`, `DEVTO_ARTICLE_ID` |
+| Dev.to | `publishDevtoArticle` | article comments (`GET /api/comments?a_id=`) | article comment or reply (`POST /api/comments`) | `DEVTO_API_KEY`, `DEVTO_ARTICLE_ID` |
+| Bluesky | `postBluesky`, `postBlueskyThread` | `app.bsky.notification.listNotifications` (`mention`, `reply`) | `com.atproto.repo.createRecord` with `reply: { root, parent }` | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD`, optional `BLUESKY_SERVICE` |
 | GitHub | `createGithubIssue` | issues + discussions | issue comment | `GITHUB_TOKEN`, `GITHUB_REPO` |
 
 Every connector returns a typed `ConnectorResult<T>`: `{ ok: true, dryRun, data }` or
@@ -74,7 +88,12 @@ deduplicated by `platform:id`.
 - X mention polling needs `X_USER_ID`; the connector does not look it up.
 - GitHub Discussion replies are not implemented in v0.1. Discussion feedback is read and can
   produce a local task/issue, but the reply is manual.
-- Dev.to comment replies use the documented `/api/comments` shape; verify against a test article
-  before enabling `AUTO_REPLY`.
+- Dev.to comment creation is no longer in the public Forem OpenAPI spec (December 2026); the
+  connector posts the `comment.commentable_id` + `commentable_type: "Article"` envelope the Forem
+  comment form uses. Verify against a test article before enabling `AUTO_REPLY`.
+- Bluesky posts are limited to 300 code points as a conservative grapheme guard; the protocol limit
+  is 300 graphemes. Rich-text facets (mentions, links) are not generated.
+- Bluesky notifications are filtered client-side by `seenAt` because the server-side `seenAt` query
+  parameter is deprecated and errors.
 - The posting paths have not been run against live accounts in this repository's CI. Dry run is the
   default for that reason.

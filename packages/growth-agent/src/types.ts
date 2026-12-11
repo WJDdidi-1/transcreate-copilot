@@ -1,4 +1,4 @@
-export const CONNECTOR_NAMES = ["x", "reddit", "devto", "github"] as const;
+export const CONNECTOR_NAMES = ["x", "reddit", "devto", "bluesky", "github"] as const;
 export type ConnectorName = (typeof CONNECTOR_NAMES)[number];
 
 export const FEEDBACK_INTENTS = [
@@ -90,6 +90,14 @@ export interface DevtoConfig {
   articleId?: string;
 }
 
+export interface BlueskyConfig {
+  handle: string;
+  /** App password from https://bsky.app/settings/app-passwords, not the account password. */
+  appPassword: string;
+  /** Defaults to https://bsky.social; set for a self-hosted PDS. */
+  service?: string;
+}
+
 export interface GithubConfig {
   token: string;
   /** `owner/repo`. */
@@ -102,6 +110,7 @@ export interface GrowthConfig {
   x: XConfig;
   reddit: RedditConfig;
   devto: DevtoConfig;
+  bluesky: BlueskyConfig;
   github: GithubConfig;
   ollamaUrl?: string;
 }

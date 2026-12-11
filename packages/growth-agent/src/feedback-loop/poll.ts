@@ -1,4 +1,5 @@
 import {
+  listBlueskyNotifications,
   pollDevtoComments,
   pollGithubDiscussions,
   pollGithubIssues,
@@ -7,6 +8,7 @@ import {
 } from "../connectors/index.js";
 import type {
   ConnectorError,
+  ConnectorName,
   FeedbackItem,
   FetchLike,
   GrowthConfig,
@@ -16,7 +18,7 @@ export interface PollOptions {
   config: GrowthConfig;
   /** Reads are safe; DRY_RUN only gates writes. */
   fetchImpl?: FetchLike;
-  platforms?: readonly ("x" | "reddit" | "devto" | "github")[];
+  platforms?: readonly ConnectorName[];
 }
 
 export interface PollResult {
@@ -31,7 +33,7 @@ export interface PollResult {
 export async function pollFeedback(options: PollOptions): Promise<PollResult> {
   const { config } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const platforms = options.platforms ?? ["x", "reddit", "devto", "github"];
+  const platforms = options.platforms ?? ["x", "reddit", "devto", "bluesky", "github"];
   const items: FeedbackItem[] = [];
   const errors: ConnectorError[] = [];
 
@@ -83,7 +85,39 @@ export async function pollFeedback(options: PollOptions): Promise<PollResult> {
           text: comment.body,
           url: comment.url,
           createdAt: comment.createdAt,
-          context: { articleId: config.devto.articleId ?? "" },
+          context: {
+            articleId: config.devto.articleId ?? "",
+            commentId: comment.id,
+            ...(comment.parentId ? { parentCommentId: comment.parentId } : {}),
+          },
+        });
+      }
+    } else {
+      errors.push(result.error);
+    }
+  }
+
+  if (platforms.includes("bluesky")) {
+    const result = await listBlueskyNotifications(config.bluesky, { fetchImpl });
+    if (result.ok) {
+      for (const notification of result.data.items) {
+        const root = notification.reply?.root;
+        items.push({
+          platform: "bluesky",
+          id: notification.uri,
+          author: notification.authorHandle || notification.authorDid || "unknown",
+          text: notification.text,
+          url: notification.url,
+          createdAt: notification.createdAt,
+          context: {
+            reason: notification.reason,
+            notificationUri: notification.uri,
+            notificationCid: notification.cid,
+            replyRootUri: root?.uri ?? notification.uri,
+            replyRootCid: root?.cid ?? notification.cid,
+            replyParentUri: notification.uri,
+            replyParentCid: notification.cid,
+          },
         });
       }
     } else {

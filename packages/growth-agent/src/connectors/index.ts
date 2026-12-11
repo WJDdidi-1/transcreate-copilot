@@ -1,7 +1,27 @@
+export {
+  clearBlueskySessions,
+  BLUESKY_MAX_POST_CHARS,
+  blueskyTextLength,
+  listBlueskyNotifications,
+  markBlueskyNotificationsSeen,
+  postBluesky,
+  postBlueskyThread,
+  replyToBlueskyNotification,
+  replyToBlueskyPost,
+} from "./bluesky.js";
+export type {
+  BlueskyNotification,
+  BlueskyOptions,
+  BlueskyPost,
+  BlueskyRef,
+  ListNotificationsOptions,
+  NotificationPage,
+} from "./bluesky.js";
+
 export { AUTO_FEEDBACK_LABEL, commentOnGithubIssue, createGithubIssue, pollGithubDiscussions, pollGithubIssues } from "./github.js";
 export type { CreateIssueInput, GithubDiscussion, GithubIssue } from "./github.js";
 
-export { pollDevtoComments, postDevtoComment, publishDevtoArticle } from "./devto.js";
+export { fetchDevtoComments, pollDevtoComments, postDevtoComment, publishDevtoArticle } from "./devto.js";
 export type {
   DevtoArticleInput,
   DevtoComment,

@@ -21,8 +21,29 @@ export const THRESHOLDS = {
     emergencyH5Below: 60,
     emergencyWeeklyBelow: 75,
   },
+  gemini: {
+    /**
+     * Drafting stays on the session Gemini only while 5h and weekly are both
+     * at or below 70%. The guard fires strictly above 70%, matching
+     * `.orca/routing.json` (`h5UsedAbove` / `weeklyUsedAbove`).
+     */
+    draftingSkipAbove: 70,
+    exhaustedAtOrAbove: 100,
+  },
   /** A snapshot older than this is treated as stale. */
   stalenessMs: 24 * 60 * 60 * 1000,
+} as const;
+
+/**
+ * The drafting route. `gemini-4-argon` is the only Gemini the session provider
+ * exposes; the owner's name "Gemini Hydrogen" does not exist in this session,
+ * so it is deliberately not used as an identifier.
+ */
+export const SESSION_DRAFTING_MODEL = {
+  provider: "opencode-go",
+  modelId: "gemini-4-argon",
+  model: "opencode-go/gemini-4-argon",
+  alias: "Gemini (session)",
 } as const;
 
 /**
@@ -39,6 +60,8 @@ export const SAFE_DEFAULT_USAGE: PlatformUsage = {
   "opencode-go": { h5: 50, weekly: 50, d30: 50 },
   "antigravity-pro": { h5: 70, weekly: 70, d30: 50 },
   "zcode-max": { h5: 60, weekly: 75, d30: 50 },
+  /** Drafting stays available at the default: both guard windows are <= 70%. */
+  gemini: { h5: 50, weekly: 50, d30: 50 },
 };
 
 /** A fresh timestamp is impossible offline, so defaults are always reported stale. */
@@ -49,6 +72,7 @@ export function createSafeDefaultSnapshot(now: Date = new Date()): QuotaSnapshot
       "opencode-go": { ...SAFE_DEFAULT_USAGE["opencode-go"] },
       "antigravity-pro": { ...SAFE_DEFAULT_USAGE["antigravity-pro"] },
       "zcode-max": { ...SAFE_DEFAULT_USAGE["zcode-max"] },
+      gemini: { ...(SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }) },
     },
   };
 }
@@ -60,7 +84,25 @@ export const ESTIMATED_USAGE: Record<Exclude<RouteModel, "local-static-fallback"
   "zcode-max": { h5: 4, weekly: 1.5, d30: 0.75 },
 };
 
+/** Relative cost of one drafting call on the session Gemini. */
+export const ESTIMATED_DRAFTING_USAGE: UsageWindow = { h5: 2, weekly: 1, d30: 0.5 };
+
 export const ZERO_USAGE: UsageWindow = { h5: 0, weekly: 0, d30: 0 };
+
+/** Drafting policy mirrored in `.orca/routing.json` under `intents`. */
+export const DRAFTING_POLICY = {
+  intent: "post_drafting",
+  alias: "Gemini (session)",
+  model: "opencode-go/gemini-4-argon",
+  pool: "opencode-go",
+  guard: {
+    h5UsedAbove: 70,
+    weeklyUsedAbove: 70,
+  },
+  fallbackChain: ["antigravity-pro", "local-static-fallback"],
+  /** A draft must clear this audit score before growth-agent may publish it. */
+  auditGate: { minScore: 85, requirePass: true },
+} as const;
 
 export interface TierPolicy {
   tier: TaskTier;

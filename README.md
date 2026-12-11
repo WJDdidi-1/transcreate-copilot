@@ -100,6 +100,13 @@ There are two core products. Everything else either supports them or is historic
 not required to use the MCP server or the skill; `pnpm -r build` still builds them so maintainer
 scripts keep working.
 
+Outbound drafting happens in the current session on `opencode-go/gemini-4-argon`, combined with the
+`transcreate-social` Skill, `get_platform_playbook`, and `manage_creator_persona`. A draft must pass
+`audit_social_post` with **score >= 85 and `pass: true`** before `growth-agent` may publish or
+reply. The name "Gemini Hydrogen" does not exist in this session; `opencode-go/gemini-4-argon` is
+the real model id. `pnpm growth:status` reports connector configuration and reachability without
+printing secrets.
+
 ## Quickstart
 
 Requirements: Node.js 22.12+ and pnpm 11+ (pinned in `package.json`).
@@ -165,6 +172,19 @@ Or copy the `mcpServers` block from
     }
   }
 }
+```
+
+**Smithery**
+
+The repository root ships a `smithery.yaml` that starts the published package, so Smithery needs no
+clone or build. It declares a stdio server and an empty config schema:
+
+```yaml
+startCommand:
+  type: stdio
+  configSchema: { type: object, properties: {} }
+  commandFunction: |-
+    (config) => ({ command: 'npx', args: ['-y', 'transcreate-mcp-server'] })
 ```
 
 ### Way B: local source build
@@ -420,7 +440,7 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **273 tests** (core 119, MCP server 69, quota router 30, growth agent 55; the Skill
+Current suite: **305 tests** (core 119, MCP server 69, quota router 39, growth agent 78; the Skill
 is prose-only).
 
 ## Why the extension was archived

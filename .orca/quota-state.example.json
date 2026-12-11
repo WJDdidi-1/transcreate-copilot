@@ -3,6 +3,7 @@
   "platforms": {
     "opencode-go": { "h5": 62, "weekly": 40, "d30": 30 },
     "antigravity-pro": { "h5": 25, "weekly": 55, "d30": 20 },
-    "zcode-max": { "h5": 30, "weekly": 80, "d30": 25 }
+    "zcode-max": { "h5": 30, "weekly": 80, "d30": 25 },
+    "gemini": { "h5": 40, "weekly": 35, "d30": 30 }
   }
 }

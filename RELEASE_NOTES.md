@@ -1,3 +1,46 @@
+# Unreleased — Bluesky and Dev.to connectors, session drafting route, Smithery config
+
+Internal automation release. The published MCP server tools are unchanged.
+
+## What changed
+
+1. **Drafting has its own route.** `@transcreate/quota-router` exposes the `post_drafting` intent
+   (`routePostDrafting()`), which returns `opencode-go/gemini-4-argon` — the only Gemini the session
+   provider exposes. `.orca/routing.json` adds the `session-drafting` platform/policy, the intent,
+   the 70% guard (`h5 > 70` or `weekly > 70`), and the fallback chain `antigravity-pro` →
+   `local-static-fallback`. `pnpm quota:check` and the new `quota-router draft` command print it.
+   The owner's requested "Gemini Hydrogen" model does not exist in this session; the real id is
+   `opencode-go/gemini-4-argon`.
+2. **The execution chain is enforced in docs and config.** Draft in the session on Gemini with the
+   `transcreate-social` Skill, `get_platform_playbook`, and `manage_creator_persona`; pass
+   `audit_social_post` at **score >= 85 and `pass: true`**; only then let `growth-agent` publish or
+   reply.
+3. **Dev.to connector completed.** `fetchDevtoComments` reads `GET /api/comments?a_id=<articleId>`
+   and flattens threaded replies with parent ids. `postDevtoComment` posts the Forem
+   `comment.commentable_id` + `commentable_type: "Article"` envelope, supports `parent_id` replies,
+   validates the article id, body, and parent, and keeps the typed `ConnectorResult` + `DRY_RUN`
+   behavior.
+4. **Bluesky connector added.** Official AT Protocol flow with fetch only:
+   `com.atproto.server.createSession` (cached per instance, one refresh on 401),
+   `com.atproto.repo.createRecord` for `app.bsky.feed.post` including threads with
+   `reply: { root, parent }`, `app.bsky.notification.listNotifications` for `mention`/`reply`, and
+   `app.bsky.notification.updateSeen`. Dry run is the default, text is capped at 300 code points,
+   and no secret is logged. Bluesky feedback flows through the same classifier, regression fixture,
+   `[Auto-Feedback]` GitHub issue, and `.orca/inbox/` task as other platforms.
+5. **`pnpm growth:status`.** Builds the package, then reports every platform as configured/missing
+   and probes Dev.to (`GET /api/users/me`) and Bluesky (`createSession`). `--json` is supported,
+   secret values are never printed, and a missing key is a normal line rather than a failure.
+6. **`smithery.yaml`.** Standard stdio start command for `npx -y transcreate-mcp-server`, so
+   Smithery needs no build. Documented in both READMEs.
+7. **`.env.example`** documents the Dev.to key link and the Bluesky handle + app password, noting
+   that an app password is not the account password.
+
+## Verification
+
+`pnpm -r typecheck && pnpm -r test && pnpm -r build` pass. New tests cover the drafting route and
+70% guard, Dev.to publish/list/reply/validation/dry-run, the full Bluesky session/post/thread/
+notification/reply/401 path, feedback-loop wiring, and the status report.
+
 # TransCreate Copilot v0.2.3 — persona schema, negation-aware signup rule, security policy
 
 Patch release for the deterministic MCP server. No tool was added or removed. The fixes come from

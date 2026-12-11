@@ -1,8 +1,12 @@
 export * from "./connectors/index.js";
 export {
+  blueskyCredentialsPresent,
   describeMissingCredentials,
+  devtoCredentialsPresent,
+  githubCredentialsPresent,
   loadGrowthConfig,
   parseBoolean,
+  redditCredentialsPresent,
 } from "./env.js";
 export { classifyFeedback, classifyWithEscalation } from "./feedback-loop/classify.js";
 export { pollFeedback } from "./feedback-loop/poll.js";
@@ -23,7 +27,10 @@ export { writeLaunchCampaign } from "./campaigns/launch-v0.2.js";
 export { LAUNCH_FILES } from "./campaigns/content.js";
 export { requestJson } from "./http.js";
 export type { HttpOutcome } from "./http.js";
+export { collectStatus, runStatus } from "./cli/status.js";
+export type { Connectivity, PlatformStatus, StatusReport } from "./cli/status.js";
 export type {
+  BlueskyConfig,
   CampaignFile,
   Classification,
   ConnectorError,

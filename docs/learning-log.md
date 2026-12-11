@@ -3,6 +3,26 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-11 — drafting route and new connectors
+
+**A requested model name is not a model id.** The task asked for "Gemini Hydrogen"; the session
+provider exposes only `opencode-go/gemini-4-argon`. Inventing `gemini-hydrogen` would have produced
+a route nobody can call. Lesson: verify the provider/model pair before encoding a policy, and
+record the discrepancy next to the route.
+
+**The audit gate and the linter's own pass score are different numbers.** `audit_social_post`
+passes at 60 with no critical issue, but growth handoff is stricter: score >= 85 and `pass: true`.
+Conflating the two silently ships mediocre copy. Lesson: name the gate by its consumer
+(`draftingGate` in `.orca/routing.json`), not as "the audit".
+
+**AT Protocol `seenAt` is a response field, not a server query parameter.** Sending it to
+`listNotifications` errors. The connector reads the response and filters locally, then advances
+state with `updateSeen`. Lesson: check the current lexicon before trusting an older tutorial.
+
+**A session JWT expires mid-run.** `createRecord` can return 401 even after a successful
+`createSession`. Refresh once, retry once, then surface the typed error. Lesson: cache sessions but
+always test the 401 path with a mocked 401 between calls.
+
 ## 2026-12-11 — v0.2.3 self-review
 
 **A green local suite can hide a red CI.** `pnpm -r test` passed for days while GitHub Actions

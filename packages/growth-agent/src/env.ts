@@ -45,6 +45,11 @@ export function loadGrowthConfig(
       apiKey: value(env, "DEVTO_API_KEY"),
       articleId: value(env, "DEVTO_ARTICLE_ID") || undefined,
     },
+    bluesky: {
+      handle: value(env, "BLUESKY_HANDLE"),
+      appPassword: value(env, "BLUESKY_APP_PASSWORD"),
+      service: value(env, "BLUESKY_SERVICE") || undefined,
+    },
     github: {
       token: value(env, "GITHUB_TOKEN"),
       repo: value(env, "GITHUB_REPO"),
@@ -61,6 +66,7 @@ export interface MissingCredentials {
   x: string[];
   reddit: string[];
   devto: string[];
+  bluesky: string[];
   github: string[];
 }
 
@@ -80,6 +86,10 @@ export function describeMissingCredentials(config: GrowthConfig): MissingCredent
       ["REDDIT_PASSWORD", config.reddit.password],
     ]),
     devto: missing([["DEVTO_API_KEY", config.devto.apiKey]]),
+    bluesky: missing([
+      ["BLUESKY_HANDLE", config.bluesky.handle],
+      ["BLUESKY_APP_PASSWORD", config.bluesky.appPassword],
+    ]),
     github: missing([
       ["GITHUB_TOKEN", config.github.token],
       ["GITHUB_REPO", config.github.repo],
@@ -93,6 +103,10 @@ export function redditCredentialsPresent(config: GrowthConfig): boolean {
 
 export function devtoCredentialsPresent(config: GrowthConfig): boolean {
   return describeMissingCredentials(config).devto.length === 0;
+}
+
+export function blueskyCredentialsPresent(config: GrowthConfig): boolean {
+  return describeMissingCredentials(config).bluesky.length === 0;
 }
 
 export function githubCredentialsPresent(config: GrowthConfig): boolean {

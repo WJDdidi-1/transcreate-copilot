@@ -19,6 +19,26 @@ Interrupt the owner only for:
 When the loop is green, send a short review checklist: what changed, what was verified, links, and
 only the items that truly need them. See `.orca/WORKFLOW.md` for the full operating loop.
 
+## Outbound drafting chain (required)
+
+Every outbound draft — post, article, or reply — follows this order. Do not skip a step and do not
+let `growth-agent` draft on its own.
+
+1. **Draft in the current session.** Use the session Gemini model
+   `opencode-go/gemini-4-argon` together with the `transcreate-social` Skill,
+   `get_platform_playbook`, and `manage_creator_persona`. The quota router exposes this as the
+   `post_drafting` intent (`routePostDrafting()`, `.orca/routing.json` `intents`). When Gemini 5h
+   **or** weekly usage is above 70%, drafting falls back to the T2 chain: `antigravity-pro` while
+   its 5h and weekly are under 70%, otherwise `local-static-fallback`.
+2. **Pass the audit gate.** The draft must pass `audit_social_post` with **score >= 85 and
+   `pass: true`**. A failing draft is revised in the session; it is never handed off.
+3. **Then publish.** Only a gated draft goes to `growth-agent`, which posts or replies with
+   `DRY_RUN`/`AUTO_REPLY` rules unchanged.
+
+Model naming: the owner asked for "Gemini Hydrogen", but that model does not exist in this session.
+The only Gemini exposed by the session provider is `opencode-go/gemini-4-argon`, so that is the
+route. Never invent a `gemini-hydrogen` identifier.
+
 ## Definition of done
 
 1. `pnpm -r typecheck && pnpm -r test && pnpm -r build` pass.

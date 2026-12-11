@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import {
   createSafeDefaultSnapshot,
+  DRAFTING_POLICY,
   SAFE_DEFAULT_USAGE,
+  SESSION_DRAFTING_MODEL,
   TIER_POLICIES,
   THRESHOLDS,
 } from "./config.js";
-import { route } from "./router.js";
+import { route, routePostDrafting } from "./router.js";
 import {
   formatAge,
   loadQuotaSnapshot,
@@ -29,7 +31,7 @@ const PLATFORM_ORDER: readonly QuotaPlatformId[] = [
   "zcode-max",
 ];
 
-const FLAG_MAP: Record<string, [QuotaPlatformId, keyof UsageWindow]> = {
+const FLAG_MAP: Record<string, FlagTarget> = {
   "--opencode-5h": ["opencode-go", "h5"],
   "--opencode-week": ["opencode-go", "weekly"],
   "--opencode-30d": ["opencode-go", "d30"],
@@ -39,7 +41,13 @@ const FLAG_MAP: Record<string, [QuotaPlatformId, keyof UsageWindow]> = {
   "--zcode-5h": ["zcode-max", "h5"],
   "--zcode-week": ["zcode-max", "weekly"],
   "--zcode-30d": ["zcode-max", "d30"],
+  "--gemini-5h": ["gemini", "h5"],
+  "--gemini-week": ["gemini", "weekly"],
+  "--gemini-30d": ["gemini", "d30"],
 };
+
+/** Gemini is an optional drafting pool tracked alongside the coding pools. */
+type FlagTarget = [QuotaPlatformId | "gemini", keyof UsageWindow];
 
 function pct(value: number): string {
   return `${value.toFixed(1)}%`;
@@ -110,6 +118,19 @@ function printWaterLevels(snapshot: QuotaSnapshot, stale: boolean, source: strin
       `  ${id.padEnd(16)} ${pct(usage.h5).padStart(7)} ${pct(usage.weekly).padStart(8)} ${pct(usage.d30).padStart(7)}`,
     );
   }
+  const gemini = snapshot.platforms.gemini;
+  if (gemini) {
+    console.log(
+      `  ${"gemini".padEnd(16)} ${pct(gemini.h5).padStart(7)} ${pct(gemini.weekly).padStart(8)} ${pct(gemini.d30).padStart(7)}`,
+    );
+  }
+}
+
+function printDraftingRoute(decision: ReturnType<typeof routePostDrafting>): void {
+  console.log("");
+  console.log("Drafting route:");
+  console.log(`  post_drafting        -> ${decision.model} (${decision.alias})`);
+  console.log(`    ${decision.reason}`);
 }
 
 function printRoutes(decisions: readonly RouteDecision[], asJson: boolean): void {
@@ -140,6 +161,9 @@ function printPolicies(): void {
   console.log(
     `  ZCode Max: weekly protection at >= ${THRESHOLDS.zcode.weeklyProtectionAtOrAbove}%; burst needs weekly < ${THRESHOLDS.zcode.emergencyWeeklyBelow}% and 5h < ${THRESHOLDS.zcode.emergencyH5Below}%`,
   );
+  console.log(
+    `  Gemini drafting: ${SESSION_DRAFTING_MODEL.model} while 5h and weekly <= ${THRESHOLDS.gemini.draftingSkipAbove}%; above that, ${DRAFTING_POLICY.fallbackChain.join(" -> ")}`,
+  );
 }
 
 function allRoutes(options: { snapshot?: QuotaSnapshot; appendLog?: boolean }): RouteDecision[] {
@@ -155,6 +179,7 @@ function allRoutes(options: { snapshot?: QuotaSnapshot; appendLog?: boolean }): 
 function commandCheck(argv: readonly string[]): number {
   const { flags } = parseArgs(argv);
   const { snapshot, stale, source } = loadForDisplay();
+  const drafting = routePostDrafting({ appendLog: false });
   if (flags.has("--json")) {
     console.log(
       JSON.stringify(
@@ -164,6 +189,7 @@ function commandCheck(argv: readonly string[]): number {
           updatedAt: snapshot.updatedAt,
           platforms: snapshot.platforms,
           routes: allRoutes({}),
+          drafting,
         },
         null,
         2,
@@ -175,6 +201,7 @@ function commandCheck(argv: readonly string[]): number {
   printPolicies();
   const decisions = allRoutes({});
   printRoutes(decisions, false);
+  printDraftingRoute(drafting);
   const protectedFlags = decisions[0]?.facts.protections ?? [];
   if (protectedFlags.length > 0) {
     console.log("");
@@ -197,6 +224,10 @@ function commandUpdate(argv: readonly string[]): number {
     "opencode-go": { ...base.platforms["opencode-go"] },
     "antigravity-pro": { ...base.platforms["antigravity-pro"] },
     "zcode-max": { ...base.platforms["zcode-max"] },
+    gemini: {
+      ...(base.platforms.gemini ??
+        SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }),
+    },
   };
 
   let changed = 0;
@@ -210,7 +241,14 @@ function commandUpdate(argv: readonly string[]): number {
     }
     const [platform, window] = target;
     const value = parseNumber(raw, flag);
-    platforms[platform][window] = value;
+    if (platform === "gemini") {
+      platforms.gemini = {
+        ...(platforms.gemini ?? SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }),
+        [window]: value,
+      };
+    } else {
+      platforms[platform][window] = value;
+    }
     changed += 1;
   }
 
@@ -220,10 +258,27 @@ function commandUpdate(argv: readonly string[]): number {
   printWaterLevels(validated, false, paths.statePath);
   printPolicies();
   const decisions = allRoutes({ snapshot: validated, appendLog: true });
+  const drafting = routePostDrafting({ snapshot: validated, appendLog: true });
   if (flags.has("--json")) {
-    console.log(JSON.stringify({ snapshot: validated, routes: decisions }, null, 2));
+    console.log(JSON.stringify({ snapshot: validated, routes: decisions, drafting }, null, 2));
   } else {
     printRoutes(decisions, false);
+    printDraftingRoute(drafting);
+  }
+  return 0;
+}
+
+function commandDraft(argv: readonly string[]): number {
+  const { flags } = parseArgs(argv);
+  const decision = routePostDrafting({ appendLog: !flags.has("--no-log") });
+  if (flags.has("--json")) {
+    console.log(JSON.stringify(decision, null, 2));
+  } else {
+    console.log(`${decision.intent}: ${decision.model} (${decision.alias})`);
+    console.log(decision.reason);
+    if (decision.facts.protections.length > 0) {
+      console.log(`guards: ${decision.facts.protections.join(" | ")}`);
+    }
   }
   return 0;
 }
@@ -296,13 +351,16 @@ Usage:
   quota-router check [--json]
   quota-router update [--opencode-5h N] [--opencode-week N] [--opencode-30d N]
                       [--antigravity-5h N] [--antigravity-week N] [--antigravity-30d N]
-                      [--zcode-5h N] [--zcode-week N] [--zcode-30d N] [--json]
+                      [--zcode-5h N] [--zcode-week N] [--zcode-30d N]
+                      [--gemini-5h N] [--gemini-week N] [--gemini-30d N] [--json]
   quota-router route --tier T1_ROUTINE|T2_CREATIVE_REVIEW|T3_CRITICAL_FIX
                       [--failures N] [--review copy|security] [--json] [--no-log]
+  quota-router draft [--json] [--no-log]   # post_drafting -> opencode-go/gemini-4-argon
   quota-router gate [--json]     # exit 0 = Antigravity handoff, exit 3 = local fallback
 
 Safe defaults when no fresh snapshot exists:
-  opencode-go 50/50/50, antigravity-pro 70/70/50, zcode-max 60/75/50 (h5/weekly/30d).`);
+  opencode-go 50/50/50, antigravity-pro 70/70/50, zcode-max 60/75/50, gemini 50/50/50
+  (h5/weekly/30d). Drafting falls back above 70% on the Gemini h5 or weekly window.`);
 }
 
 export function main(argv: readonly string[] = process.argv.slice(2)): number {
@@ -316,6 +374,8 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
         return commandUpdate(rest);
       case "route":
         return commandRoute(rest);
+      case "draft":
+        return commandDraft(rest);
       case "gate":
         return commandGate(rest);
       case "safe-defaults": {

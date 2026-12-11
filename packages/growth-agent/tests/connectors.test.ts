@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createGithubIssue,
+  fetchDevtoComments,
   pollMentions,
+  postDevtoComment,
   postThread,
   postTweet,
   publishDevtoArticle,
@@ -186,6 +188,129 @@ describe("Dev.to connector", () => {
     expect(body.article.title).toBe("Title");
     expect(body.article.body_markdown).toBe("Body");
     expect(body.article.published).toBe(false);
+  });
+
+  it("fetches a threaded comment list and flattens replies with parents", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      {
+        body: [
+          {
+            id_code: "c1",
+            body_html: "<p>Top &amp; level</p>",
+            created_at: "2026-12-10T00:00:00Z",
+            user: { username: "alice" },
+            children: [
+              {
+                id_code: "c2",
+                body_html: "<p>Nested</p>",
+                user: { username: "bob" },
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const result = await fetchDevtoComments({ apiKey: "k" }, { articleId: "42", fetchImpl });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0]).toMatchObject({
+        id: "c1",
+        author: "alice",
+        body: "Top & level",
+        depth: 0,
+      });
+      expect(result.data[1]).toMatchObject({
+        id: "c2",
+        author: "bob",
+        body: "Nested",
+        parentId: "c1",
+        depth: 1,
+      });
+    }
+    expect(calls[0]?.url).toBe("https://dev.to/api/comments?a_id=42");
+  });
+
+  it("rejects a non-numeric article id instead of calling fetch", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const result = await fetchDevtoComments({ apiKey: "k" }, { articleId: "abc", fetchImpl });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("NOT_CONFIGURED");
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("posts a reply with the commentable envelope and parent id", async () => {
+    const { fetchImpl, calls } = mockFetch([{ body: { id_code: "new1" } }]);
+    const result = await postDevtoComment({ apiKey: "dev-key" }, "42", "Thanks", {
+      fetchImpl,
+      parentId: "7",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.id).toBe("new1");
+    }
+    expect(calls[0]?.url).toBe("https://dev.to/api/comments");
+    expect(new Headers(calls[0]?.init.headers).get("api-key")).toBe("dev-key");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      comment: {
+        body_markdown: "Thanks",
+        commentable_id: 42,
+        commentable_type: "Article",
+        parent_id: 7,
+      },
+    });
+  });
+
+  it("converts a base-26 id_code into the numeric parent_id", async () => {
+    const { fetchImpl, calls } = mockFetch([{ body: { id_code: "new2" } }]);
+    const result = await postDevtoComment({ apiKey: "k" }, "42", "Reply", {
+      fetchImpl,
+      parentId: "1cc",
+    });
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
+      comment: { parent_id: 1000 },
+    });
+  });
+
+  it("validates the reply body and parent before calling fetch", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const empty = await postDevtoComment({ apiKey: "k" }, "42", "  ", { fetchImpl });
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.error.code).toBe("INVALID_INPUT");
+    }
+    const badParent = await postDevtoComment({ apiKey: "k" }, "42", "hi", {
+      fetchImpl,
+      parentId: "!!",
+    });
+    expect(badParent.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("requires the API key for replies but not for reads", async () => {
+    const { fetchImpl } = mockFetch([]);
+    const missing = await postDevtoComment({ apiKey: "" }, "42", "hi", { fetchImpl });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.error.code).toBe("MISSING_CREDENTIALS");
+    }
+    const read = await fetchDevtoComments({ apiKey: "" }, { articleId: "42", fetchImpl });
+    expect(read.ok).toBe(true);
+  });
+
+  it("skips the network in DRY_RUN", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const result = await postDevtoComment({ apiKey: "k" }, "42", "hi", {
+      fetchImpl,
+      dryRun: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.dryRun).toBe(true);
+    expect(calls).toHaveLength(0);
   });
 });
 

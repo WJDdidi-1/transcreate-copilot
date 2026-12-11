@@ -25,6 +25,7 @@
     "build": "tsc -p tsconfig.build.json",
     "campaign": "node dist/campaigns/launch-v0.1.js",
     "poll": "node dist/cli/poll.js",
+    "status": "node dist/cli/status.js",
     "clean": "rm -rf dist"
   },
   "dependencies": {

@@ -123,6 +123,24 @@ describe("quota:check CLI", () => {
   });
 });
 
+describe("draft CLI", () => {
+  it("prints the session Gemini route and JSON model id", () => {
+    expect(main(["draft", "--json"])).toBe(0);
+    const output = vi
+      .mocked(console.log)
+      .mock.calls.map((call) => call.join(" "))
+      .join("\n");
+    const parsed = JSON.parse(output) as { intent: string; model: string };
+    expect(parsed.intent).toBe("post_drafting");
+    expect(parsed.model).toBe("opencode-go/gemini-4-argon");
+  });
+
+  it("accepts gemini water levels and stores them in the snapshot", () => {
+    expect(main(["update", "--gemini-5h", "71"])).toBe(0);
+    expect(readState().platforms.gemini).toEqual({ h5: 71, weekly: 50, d30: 50 });
+  });
+});
+
 describe("gate CLI", () => {
   it("exits 0 when Antigravity Pro is under 70% and eligible for review", () => {
     writeFileSync(

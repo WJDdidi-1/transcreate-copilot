@@ -96,6 +96,12 @@ true`。
 `quota-router` 和 `growth-agent` 是可选内部自动化组件；使用 MCP Server 或 Skill 都不需要安装它们。
 `pnpm -r build` 仍会构建它们，以保证维护者脚本可用。
 
+对外草稿统一在当前会话里由 `opencode-go/gemini-4-argon` 生成，并结合 `transcreate-social`
+Skill、`get_platform_playbook` 和 `manage_creator_persona`。草稿必须通过 `audit_social_post`，
+达到 **score >= 85 且 `pass: true`**，之后 `growth-agent` 才能发布或回复。本会话不存在
+"Gemini Hydrogen" 这个模型，真实 id 是 `opencode-go/gemini-4-argon`。`pnpm growth:status`
+会报告各连接器的配置与连通性，且不会打印任何密钥值。
+
 ## 快速开始
 
 要求：Node.js 22.12+，pnpm 11+（版本固定在 `package.json`）。
@@ -161,6 +167,19 @@ claude mcp add transcreate -- npx -y transcreate-mcp-server
     }
   }
 }
+```
+
+**Smithery**
+
+仓库根目录提供 `smithery.yaml`，直接启动已发布的 npm 包，不需要 clone 或构建。它声明 stdio
+传输和空配置 schema：
+
+```yaml
+startCommand:
+  type: stdio
+  configSchema: { type: object, properties: {} }
+  commandFunction: |-
+    (config) => ({ command: 'npx', args: ['-y', 'transcreate-mcp-server'] })
 ```
 
 ### 方式 B：本地源码构建
@@ -408,7 +427,7 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **273 个测试**（core 119、MCP server 69、quota router 30、growth agent 55；Skill 只有
+往返。当前共 **305 个测试**（core 119、MCP server 69、quota router 39、growth agent 78；Skill 只有
 Markdown，无运行时测试）。
 
 ## 为什么归档扩展

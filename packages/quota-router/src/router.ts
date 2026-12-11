@@ -1,11 +1,15 @@
 import {
+  ESTIMATED_DRAFTING_USAGE,
   ESTIMATED_USAGE,
+  SAFE_DEFAULT_USAGE,
+  SESSION_DRAFTING_MODEL,
   THRESHOLDS,
   ZERO_USAGE,
 } from "./config.js";
 import { loadQuotaSnapshot, resolveOrcaPaths } from "./snapshot.js";
 import { appendUsageRecord } from "./usage-log.js";
 import type {
+  DraftingDecision,
   PlatformUsage,
   QuotaFacts,
   QuotaPlatformId,
@@ -55,6 +59,22 @@ export function isZcodeBurstEligible(usage: PlatformUsage["zcode-max"]): boolean
 
 export function isZcodeWeeklyProtected(usage: PlatformUsage["zcode-max"]): boolean {
   return usage.weekly >= THRESHOLDS.zcode.weeklyProtectionAtOrAbove;
+}
+
+/** Gemini drafting stays available while 5h and weekly are both <= 70%. */
+export function isGeminiDraftingAvailable(usage: UsageWindow): boolean {
+  return (
+    usage.h5 <= THRESHOLDS.gemini.draftingSkipAbove &&
+    usage.weekly <= THRESHOLDS.gemini.draftingSkipAbove
+  );
+}
+
+/** Gemini drafting windows, falling back to safe defaults for old snapshots. */
+export function geminiUsage(platforms: PlatformUsage): UsageWindow {
+  return (
+    platforms.gemini ??
+    SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }
+  );
 }
 
 function protectionNotes(platforms: PlatformUsage, stale: boolean): string[] {
@@ -260,6 +280,78 @@ export function route(taskTier: TaskTier, options: RouteOptions = {}): RouteDeci
       timestamp: decision.timestamp,
       tier: decision.tier,
       decision: decision.decision,
+      degradedFrom: decision.degradedFrom,
+      estimates: decision.estimates,
+      reason: decision.reason,
+      snapshotUpdatedAt: decision.facts.snapshotUpdatedAt,
+      snapshotStale: decision.facts.stale,
+    });
+  }
+
+  return decision;
+}
+
+/**
+ * Route one outbound draft (`post_drafting`).
+ *
+ * Drafting belongs in the current session on the Gemini model, combined with
+ * the transcreate-social Skill, so the default is always
+ * `opencode-go/gemini-4-argon`. When either Gemini window is above 70% (or a
+ * snapshot says it is exhausted) the route degrades to the existing T2 chain:
+ * Antigravity Pro while its 5h and weekly are under 70%, otherwise the local
+ * static rule engine. T1/T2/T3 tier routing is untouched.
+ */
+export function routePostDrafting(options: RouteOptions = {}): DraftingDecision {
+  const now = options.now ?? new Date();
+  const paths = resolveOrcaPaths();
+  const loaded = options.snapshot
+    ? { snapshot: options.snapshot, stale: false, warning: undefined }
+    : loadQuotaSnapshot(options.quotaStatePath ?? paths.statePath, now);
+
+  const platforms = loaded.snapshot.platforms;
+  const facts = buildFacts(loaded.snapshot, loaded.stale, loaded.warning);
+  const gemini = geminiUsage(platforms);
+
+  let decision: DraftingDecision;
+  if (isGeminiDraftingAvailable(gemini)) {
+    decision = {
+      intent: "post_drafting",
+      model: SESSION_DRAFTING_MODEL.model,
+      modelId: SESSION_DRAFTING_MODEL.modelId,
+      pool: SESSION_DRAFTING_MODEL.provider,
+      alias: SESSION_DRAFTING_MODEL.alias,
+      degradedFrom: null,
+      reason: `Gemini drafting within guard (5h ${pct(gemini.h5)} <= 70%, weekly ${pct(gemini.weekly)} <= 70%).`,
+      facts,
+      estimates: { ...ESTIMATED_DRAFTING_USAGE },
+      timestamp: now.toISOString(),
+    };
+  } else {
+    facts.protections.push(
+      `gemini drafting skipped above 70% (5h ${pct(gemini.h5)}, weekly ${pct(gemini.weekly)})`,
+    );
+    const review = chooseCreativeReview(platforms, false);
+    const local = review.decision === "local-static-fallback";
+    decision = {
+      intent: "post_drafting",
+      model: local ? "local-static-fallback" : "antigravity-pro",
+      modelId: local ? "static-rules" : "antigravity-pro",
+      pool: review.decision,
+      alias: local ? "Local static rules" : "TransCreate-Reviewer",
+      degradedFrom: "opencode-go",
+      reason: `Gemini drafting is above its 70% guard; ${review.reason}`,
+      facts,
+      estimates: local ? { ...ZERO_USAGE } : { ...ESTIMATED_USAGE["antigravity-pro"] },
+      timestamp: now.toISOString(),
+    };
+  }
+
+  if (options.appendLog !== false) {
+    appendUsageRecord(options.usageLogPath ?? paths.usageLogPath, {
+      timestamp: decision.timestamp,
+      tier: "post_drafting",
+      intent: "post_drafting",
+      decision: decision.pool,
       degradedFrom: decision.degradedFrom,
       estimates: decision.estimates,
       reason: decision.reason,

@@ -190,10 +190,37 @@ The full template and launch commands are in that folder's `README.md`.
 
 ## 5. Growth loop
 
+### 5.1 Drafting chain (required, in this order)
+
+1. **Draft in the current session on the Gemini model.** Combine
+   `opencode-go/gemini-4-argon` with the `transcreate-social` Skill,
+   `get_platform_playbook`, and `manage_creator_persona`. The router intent is `post_drafting`
+   (`routePostDrafting()`); `.orca/routing.json` names the platform/policy `session-drafting` with
+   `alias: "Gemini (session)"`.
+2. **Quota guard.** Drafting stays on Gemini while both the h5 and weekly windows are at or below
+   70%. Above 70% on either window, fall back to the existing T2 chain: `antigravity-pro` while its
+   5h and weekly are under 70%, else `local-static-fallback`. T1/T2/T3 coding routes are unchanged.
+3. **Audit gate.** The draft must pass `audit_social_post` with **score >= 85 and `pass: true`**.
+   A draft below the gate is revised in the session; it is never handed to `growth-agent`.
+4. **Then publish.** Only a gated draft is handed to `growth-agent`, which applies the normal
+   `DRY_RUN` / `AUTO_REPLY` rules. Public posting under the owner's name still needs their approval.
+
+Model naming: "Gemini Hydrogen" does not exist in this session. The only Gemini exposed by the
+session provider is `opencode-go/gemini-4-argon`; that is the real route. Do not invent a
+`gemini-hydrogen` id.
+
+### 5.2 Loop
+
 1. `pnpm growth:campaign` regenerates first-wave copy for X, Reddit, Dev.to, V2EX, and 小红书.
+   Every file in `campaigns/` must clear the 85 audit gate before it is published.
 2. The owner reviews and publishes manually (or with credentials in `.env` and `DRY_RUN=false`).
-3. `pnpm growth:poll` polls mentions/replies/comments. Intent classification is local-first; only
+3. `pnpm growth:status` reports which connectors are configured and reachable. It prints no secret
+   values, and a missing key is a normal "not configured" line, not an error.
+4. `pnpm growth:poll` polls mentions/replies/comments. Intent classification is local-first; only
    ambiguous items escalate to OpenCode Go at `T1_ROUTINE`.
+5. `pnpm growth:poll` also polls Bluesky `mention`/`reply` notifications through
+   `app.bsky.notification.listNotifications`; actionable items follow the same fixture, GitHub
+   issue, and `.orca/inbox/` path as every other platform.
 4. Real bugs, feature requests, and "translation feels off" reports are appended to
    `packages/core/tests/fixtures/feedback-regressions.json`, opened as a GitHub issue labelled
    `[Auto-Feedback]` (when `DRY_RUN=false`), and written to `.orca/inbox/` as a token-frugal fix
