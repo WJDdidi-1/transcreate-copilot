@@ -18,8 +18,8 @@
     "quota:update": "pnpm --silent run quota:build && node packages/quota-router/dist/cli.js update",
     "growth:build": "pnpm --filter @transcreate/core build && pnpm --filter @transcreate/quota-router build && pnpm --filter @transcreate/growth-agent build",
     "growth:campaign": "pnpm --silent run growth:build && node packages/growth-agent/dist/campaigns/launch-v0.2.js",
-    "growth:poll": "pnpm --silent run growth:build && node packages/growth-agent/dist/cli/poll.js",
-    "growth:status": "pnpm --silent run growth:build && node packages/growth-agent/dist/cli/status.js",
+    "growth:poll": "pnpm --silent run growth:build && node --env-file-if-exists=.env packages/growth-agent/dist/cli/poll.js",
+    "growth:status": "pnpm --silent run growth:build && node --env-file-if-exists=.env packages/growth-agent/dist/cli/status.js",
     "review": "./scripts/multi-model-review.sh",
     "deai:scan": "pnpm --filter @transcreate/core build && node scripts/deai-scan.mjs"
   }
