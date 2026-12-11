@@ -1,6 +1,7 @@
 # TransCreate Copilot
 
 [![npm version](https://img.shields.io/npm/v/transcreate-mcp-server.svg)](https://www.npmjs.com/package/transcreate-mcp-server)
+[![CI](https://github.com/WJDdidi-1/transcreate-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/WJDdidi-1/transcreate-copilot/actions/workflows/ci.yml)
 
 **跨文化改写（transcreation）+ 社区雷区规避 —— 面向独立开发者和创作者的开源 Skill 与 stdio MCP
 Server。不调用外部 LLM API，不需要 API Key，没有后端。**

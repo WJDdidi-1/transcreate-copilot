@@ -1,6 +1,7 @@
 # TransCreate Copilot
 
 [![npm version](https://img.shields.io/npm/v/transcreate-mcp-server.svg)](https://www.npmjs.com/package/transcreate-mcp-server)
+[![CI](https://github.com/WJDdidi-1/transcreate-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/WJDdidi-1/transcreate-copilot/actions/workflows/ci.yml)
 
 **Cross-cultural transcreation + community-landmine avoidance — a Skill and a stdio MCP server for
 indie developers and creators. No external LLM API, no key, no server.**
