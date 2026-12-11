@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_DRAFTING_MODEL,
   createSafeDefaultSnapshot,
   isAntigravityAvailable,
   isGeminiDraftingAvailable,
+  isHydrogenDraftingAvailable,
   isOpencodeTappedOut,
   isZcodeBurstEligible,
   isZcodeWeeklyProtected,
@@ -47,6 +49,10 @@ function snapshot(
     "antigravity-pro": usage(overrides["antigravity-pro"]),
     "zcode-max": usage(overrides["zcode-max"]),
   };
+  const hydrogen = overrides["antigravity-gemini"];
+  if (hydrogen) {
+    platforms["antigravity-gemini"] = usage(hydrogen);
+  }
   if (overrides.gemini) {
     platforms.gemini = usage(overrides.gemini);
   }
@@ -200,7 +206,7 @@ describe("T3 escalation", () => {
   });
 });
 
-describe("post_drafting on the session Gemini", () => {
+describe("post_drafting on Gemini 4 Hydrogen", () => {
   function draft(
     overrides: Partial<Record<QuotaPlatformId | "gemini", Partial<UsageWindow>>> = {},
     options: Parameters<typeof routePostDrafting>[0] = {},
@@ -214,50 +220,68 @@ describe("post_drafting on the session Gemini", () => {
     });
   }
 
-  it("routes drafting to opencode-go/gemini-4-argon by default", () => {
+  it("routes drafting to antigravity/gemini-4-hydrogen by default", () => {
     const decision = draft();
     expect(decision.intent).toBe("post_drafting");
+    expect(decision.model).toBe("antigravity/gemini-4-hydrogen");
+    expect(decision.modelId).toBe("gemini-4-hydrogen");
+    expect(decision.pool).toBe("antigravity-gemini");
+    expect(decision.alias).toBe("Gemini 4 Hydrogen");
+    expect(decision.degradedFrom).toBeNull();
+    expect(ANTIGRAVITY_DRAFTING_MODEL.model).toBe("antigravity/gemini-4-hydrogen");
+    expect(ANTIGRAVITY_DRAFTING_MODEL.modelId).toBe("gemini-4-hydrogen");
+  });
+
+  it("keeps Hydrogen below the 70% guard on either window", () => {
+    expect(isHydrogenDraftingAvailable({ h5: 69.9, weekly: 69.9, d30: 90 })).toBe(true);
+    expect(draft({ "antigravity-gemini": { h5: 69.9, weekly: 69.9 } }).model).toBe(
+      "antigravity/gemini-4-hydrogen",
+    );
+  });
+
+  it("falls back to opencode-go/gemini-4-argon at exactly 70% 5h", () => {
+    expect(isHydrogenDraftingAvailable({ h5: 70, weekly: 0, d30: 0 })).toBe(false);
+    const decision = draft({ "antigravity-gemini": { h5: 70, weekly: 20 } });
     expect(decision.model).toBe("opencode-go/gemini-4-argon");
     expect(decision.modelId).toBe("gemini-4-argon");
     expect(decision.pool).toBe("opencode-go");
-    expect(decision.alias).toBe("Gemini (session)");
-    expect(decision.degradedFrom).toBeNull();
-    expect(SESSION_DRAFTING_MODEL.model).toBe("opencode-go/gemini-4-argon");
-  });
-
-  it("keeps Gemini at exactly 70% on either window", () => {
-    expect(isGeminiDraftingAvailable({ h5: 70, weekly: 70, d30: 90 })).toBe(true);
-    expect(draft({ gemini: { h5: 70, weekly: 70 } }).model).toBe("opencode-go/gemini-4-argon");
-  });
-
-  it("falls back to the T2 Antigravity route above 70% 5h", () => {
-    const decision = draft({ gemini: { h5: 70.1 } });
-    expect(decision.model).toBe("antigravity-pro");
-    expect(decision.pool).toBe("antigravity-pro");
-    expect(decision.degradedFrom).toBe("opencode-go");
+    expect(decision.degradedFrom).toBe("antigravity-gemini");
     expect(decision.reason).toContain("70% guard");
-    expect(decision.facts.protections.join(" ")).toContain("gemini drafting skipped");
+    expect(decision.facts.protections.join(" ")).toContain("gemini-4-hydrogen drafting guarded");
   });
 
-  it("falls back above 70% weekly", () => {
-    expect(draft({ gemini: { h5: 10, weekly: 70.1 } }).model).toBe("antigravity-pro");
+  it("falls back to Argon at exactly 70% weekly", () => {
+    expect(draft({ "antigravity-gemini": { h5: 10, weekly: 70 } }).model).toBe(
+      "opencode-go/gemini-4-argon",
+    );
   });
 
-  it("falls back to local static rules when Antigravity is also at its 70% skip", () => {
+  it("falls back to local static rules when Hydrogen and Argon are both guarded", () => {
     const decision = draft({
-      gemini: { h5: 80, weekly: 30 },
-      "antigravity-pro": { h5: 70, weekly: 20 },
+      "antigravity-gemini": { h5: 80, weekly: 30 },
+      gemini: { h5: 75, weekly: 20 },
     });
     expect(decision.model).toBe("local-static-fallback");
+    expect(decision.modelId).toBe("static-rules");
     expect(decision.pool).toBe("local-static-fallback");
-    expect(decision.degradedFrom).toBe("opencode-go");
+    expect(decision.degradedFrom).toBe("antigravity-gemini");
     expect(decision.estimates).toEqual({ h5: 0, weekly: 0, d30: 0 });
+    expect(decision.reason).toContain("Both Gemini drafting models are guarded");
   });
 
-  it("uses safe Gemini defaults when the snapshot omits the gemini key", () => {
+  it("keeps Argon available when only the Antigravity Hydrogen pool is exhausted", () => {
+    const decision = draft({
+      "antigravity-gemini": { h5: 100, weekly: 100 },
+      gemini: { h5: 10, weekly: 10 },
+    });
+    expect(decision.model).toBe("opencode-go/gemini-4-argon");
+    expect(decision.pool).toBe("opencode-go");
+  });
+
+  it("uses safe Hydrogen defaults when the snapshot omits the drafting keys", () => {
     const decision = draft();
     expect(decision.facts.stale).toBe(false);
-    expect(decision.model).toBe("opencode-go/gemini-4-argon");
+    expect(decision.model).toBe("antigravity/gemini-4-hydrogen");
 
     const missing = routePostDrafting({
       quotaStatePath: join(tempDir, "absent.json"),
@@ -265,29 +289,35 @@ describe("post_drafting on the session Gemini", () => {
       now: NOW,
       appendLog: false,
     });
-    expect(missing.model).toBe("opencode-go/gemini-4-argon");
+    expect(missing.model).toBe("antigravity/gemini-4-hydrogen");
     expect(missing.facts.stale).toBe(true);
   });
 
   it("appends an intent-tagged drafting record without changing tier routes", () => {
     const decision = routePostDrafting({
-      snapshot: snapshot({ gemini: { h5: 90 } }),
+      snapshot: snapshot({ "antigravity-gemini": { h5: 90 } }),
       usageLogPath: logPath,
       now: NOW,
     });
-    expect(decision.model).toBe("antigravity-pro");
+    expect(decision.model).toBe("opencode-go/gemini-4-argon");
     const records = readUsageLog(logPath);
     expect(records.at(-1)).toMatchObject({
       tier: "post_drafting",
       intent: "post_drafting",
-      decision: "antigravity-pro",
-      degradedFrom: "opencode-go",
+      decision: "opencode-go",
+      degradedFrom: "antigravity-gemini",
     });
 
     // T1/T2/T3 keep their pre-existing decisions.
     expect(decide("T1_ROUTINE").decision).toBe("opencode-go");
     expect(decide("T2_CREATIVE_REVIEW").decision).toBe("antigravity-pro");
     expect(decide("T3_CRITICAL_FIX").decision).toBe("opencode-go");
+  });
+
+  it("keeps the deprecated Gemini availability helper aligned with Argon", () => {
+    expect(isGeminiDraftingAvailable({ h5: 69.9, weekly: 69.9, d30: 0 })).toBe(true);
+    expect(isGeminiDraftingAvailable({ h5: 70, weekly: 0, d30: 0 })).toBe(false);
+    expect(SESSION_DRAFTING_MODEL.model).toBe("opencode-go/gemini-4-argon");
   });
 });
 

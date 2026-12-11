@@ -11,9 +11,10 @@
       "opencode-go": { "h5": 50, "weekly": 50, "d30": 50 },
       "antigravity-pro": { "h5": 70, "weekly": 70, "d30": 50 },
       "zcode-max": { "h5": 60, "weekly": 75, "d30": 50 },
+      "antigravity-gemini": { "h5": 50, "weekly": 50, "d30": 50 },
       "gemini": { "h5": 50, "weekly": 50, "d30": 50 }
     },
-    "safeDefaultsRationale": "Never assume free quota. Keep the builder usable while placing both shared/scarce pools at their protection thresholds. Gemini drafting defaults at 50/50, so drafting stays in the session unless live state says either guard window is above 70%."
+    "safeDefaultsRationale": "Never assume free quota. Keep the builder usable while placing both shared/scarce pools at their protection thresholds. Both Gemini drafting pools default at 50/50, so drafting stays on Gemini 4 Hydrogen unless live state says either of its guard windows has reached 70%."
   },
   "platforms": {
     "opencode-go": {
@@ -28,6 +29,17 @@
       "shared": true,
       "windows": ["h5", "weekly"]
     },
+    "antigravity-gemini": {
+      "role": "outbound-drafting-model",
+      "alias": "Gemini 4 Hydrogen",
+      "platform": "antigravity",
+      "provider": "antigravity",
+      "model": "antigravity/gemini-4-hydrogen",
+      "modelId": "gemini-4-hydrogen",
+      "shared": true,
+      "windows": ["h5", "weekly", "d30"],
+      "note": "Gemini 4 Hydrogen runs in Orca's Antigravity Chat tab as model=gemini-4-hydrogen. It is not an OpenCode model; the OpenCode provider only lists gemini-4-argon, which is the fallback."
+    },
     "zcode-max": {
       "role": "weekly-protected-emergency-pool",
       "alias": "Burst backup",
@@ -40,14 +52,14 @@
       "windows": []
     },
     "session-drafting": {
-      "role": "outbound-drafting-model",
-      "alias": "Gemini (session)",
+      "role": "outbound-drafting-fallback",
+      "alias": "Gemini 4 Argon, session fallback",
       "provider": "opencode-go",
       "model": "opencode-go/gemini-4-argon",
       "modelId": "gemini-4-argon",
       "shared": false,
       "windows": ["h5", "weekly", "d30"],
-      "note": "The only Gemini exposed by the session provider. The requested name Gemini Hydrogen does not exist in this session."
+      "note": "Fallback only. Drafting goes to antigravity/gemini-4-hydrogen first; this opencode-go model is used only when the Antigravity Gemini h5 or weekly window is at or above the 70% guard."
     }
   },
   "thresholds": {
@@ -73,11 +85,20 @@
       }
     },
     "gemini": {
-      "draftingSkipWhen": {
-        "h5UsedAbove": 70,
-        "weeklyUsedAbove": 70
+      "draftingGuardAtOrAbove": {
+        "h5": 70,
+        "weekly": 70
       },
-      "exhaustedAtOrAbove": 100
+      "exhaustedAtOrAbove": 100,
+      "note": "Guard for the Argon fallback (opencode-go/gemini-4-argon)."
+    },
+    "antigravityGemini": {
+      "draftingGuardAtOrAbove": {
+        "h5": 70,
+        "weekly": 70
+      },
+      "exhaustedAtOrAbove": 100,
+      "note": "Guard for Gemini 4 Hydrogen in the Antigravity Chat tab; same protection idea as Antigravity Pro."
     }
   },
   "tiers": [
@@ -130,13 +151,16 @@
       "id": "post_drafting",
       "label": "Outbound post, article, and reply drafting",
       "examples": ["social post draft", "Dev.to article draft", "Bluesky reply draft", "launch copy"],
-      "defaultPool": "opencode-go",
-      "model": "opencode-go/gemini-4-argon",
-      "alias": "Gemini (session)",
-      "fallbackChain": ["antigravity-pro", "local-static-fallback"],
+      "defaultPool": "antigravity-gemini",
+      "platform": "antigravity",
+      "model": "antigravity/gemini-4-hydrogen",
+      "modelId": "gemini-4-hydrogen",
+      "alias": "Gemini 4 Hydrogen",
+      "fallbackChain": ["opencode-go/gemini-4-argon", "local-static-fallback"],
       "rules": [
-        "Draft in the current session on opencode-go/gemini-4-argon with the transcreate-social Skill, get_platform_playbook, and manage_creator_persona.",
-        "When the Gemini h5 or weekly window is above 70%, fall back to the T2 chain: antigravity-pro while 5h and weekly are below 70%, else local-static-fallback.",
+        "Draft on antigravity/gemini-4-hydrogen, the Antigravity Chat tab model, with the transcreate-social Skill, get_platform_playbook, and manage_creator_persona.",
+        "When the Antigravity Gemini h5 or weekly window is at or above 70%, fall back to opencode-go/gemini-4-argon, the only Gemini inside OpenCode.",
+        "When the Argon h5 or weekly window is also at or above 70%, use local-static-fallback.",
         "The draft must pass audit_social_post with score >= 85 and pass: true before growth-agent may publish or reply."
       ]
     }

@@ -1,20 +1,21 @@
-# Unreleased — Bluesky and Dev.to connectors, session drafting route, Smithery config
+# Unreleased — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, Smithery config
 
 Internal automation release. The published MCP server tools are unchanged.
 
 ## What changed
 
-1. **Drafting has its own route.** `@transcreate/quota-router` exposes the `post_drafting` intent
-   (`routePostDrafting()`), which returns `opencode-go/gemini-4-argon` — the only Gemini the session
-   provider exposes. `.orca/routing.json` adds the `session-drafting` platform/policy, the intent,
-   the 70% guard (`h5 > 70` or `weekly > 70`), and the fallback chain `antigravity-pro` →
-   `local-static-fallback`. `pnpm quota:check` and the new `quota-router draft` command print it.
-   The owner's requested "Gemini Hydrogen" model does not exist in this session; the real id is
-   `opencode-go/gemini-4-argon`.
-2. **The execution chain is enforced in docs and config.** Draft in the session on Gemini with the
-   `transcreate-social` Skill, `get_platform_playbook`, and `manage_creator_persona`; pass
-   `audit_social_post` at **score >= 85 and `pass: true`**; only then let `growth-agent` publish or
-   reply.
+1. **Drafting has its own route, now on Gemini 4 Hydrogen.** `@transcreate/quota-router` exposes the
+   `post_drafting` intent (`routePostDrafting()`), which returns `antigravity/gemini-4-hydrogen` —
+   the Antigravity Chat tab model `gemini-4-hydrogen`. `.orca/routing.json` adds the
+   `antigravity-gemini` platform/policy with h5/weekly/d30 windows, a 70% guard, and the intent.
+   The fallback chain is `opencode-go/gemini-4-argon` (the only Gemini inside OpenCode) →
+   `local-static-fallback`. `pnpm quota:check` and the `quota-router draft` command print it.
+   Correction: the earlier note that "Gemini Hydrogen does not exist" was wrong — it was inferred
+   from `tools.opencode.models`, which lists only the OpenCode provider, not Orca's tabs.
+2. **The execution chain is enforced in docs and config.** Draft on Gemini 4 Hydrogen
+   (`antigravity/gemini-4-hydrogen`) with the `transcreate-social` Skill, `get_platform_playbook`,
+   and `manage_creator_persona`; pass `audit_social_post` at **score >= 85 and `pass: true`**; only
+   then let `growth-agent` publish or reply.
 3. **Dev.to connector completed.** `fetchDevtoComments` reads `GET /api/comments?a_id=<articleId>`
    and flattens threaded replies with parent ids. `postDevtoComment` posts the Forem
    `comment.commentable_id` + `commentable_type: "Article"` envelope, supports `parent_id` replies,

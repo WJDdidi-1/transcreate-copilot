@@ -21,8 +21,14 @@ atomically (temp file in the same directory, then `rename(2)` over the task with
 rule to `to-antigravity/` and `to-zcode/`.
 
 **Roles.** OpenCode: coding, tests, CI, Git/PR, `audit_social_post`, publishing, archiving verified
-tasks. Antigravity: copy with `Gemini 4 Hydrogen`, architecture/security review with `Claude/GPT`.
-ZCode: burst compute only.
+tasks. Antigravity: outbound copy with `Gemini 4 Hydrogen` (`gemini-4-hydrogen` in the Antigravity
+Chat tab), architecture/security review with `Claude/GPT`. ZCode: burst compute only.
+
+**Outbound drafting route.** `post_drafting` targets `antigravity/gemini-4-hydrogen` first. Only when
+the Antigravity Gemini h5 or weekly window is at or above the 70% guard does it fall back to
+`opencode-go/gemini-4-argon` (the only Gemini inside OpenCode), then to `local-static-fallback`. Every
+draft still has to pass `audit_social_post` at score >= 85 with `pass: true` before `growth-agent`
+sends it. Run `pnpm quota:check` to see the live choice.
 
 **Dispatch.** Quota is read live (dashboards or `.orca/quota-state.json`); the snapshot in
 `.orca/WORKFLOW.md` §9.4 is orientation only. Before queuing, check `command -v claude codex gemini`

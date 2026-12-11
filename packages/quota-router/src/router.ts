@@ -1,4 +1,5 @@
 import {
+  ANTIGRAVITY_DRAFTING_MODEL,
   ESTIMATED_DRAFTING_USAGE,
   ESTIMATED_USAGE,
   SAFE_DEFAULT_USAGE,
@@ -24,6 +25,7 @@ import type {
 const PLATFORM_LABELS: Record<QuotaPlatformId, string> = {
   "opencode-go": "OpenCode Go",
   "antigravity-pro": "Antigravity Pro",
+  "antigravity-gemini": "Gemini 4 Hydrogen (Antigravity)",
   "zcode-max": "ZCode Max",
 };
 
@@ -61,15 +63,40 @@ export function isZcodeWeeklyProtected(usage: PlatformUsage["zcode-max"]): boole
   return usage.weekly >= THRESHOLDS.zcode.weeklyProtectionAtOrAbove;
 }
 
-/** Gemini drafting stays available while 5h and weekly are both <= 70%. */
-export function isGeminiDraftingAvailable(usage: UsageWindow): boolean {
+/**
+ * Gemini 4 Hydrogen (Antigravity Chat) drafting stays available while 5h and
+ * weekly are both below 70%. At or above 70% the route falls back to Argon.
+ */
+export function isHydrogenDraftingAvailable(usage: UsageWindow): boolean {
   return (
-    usage.h5 <= THRESHOLDS.gemini.draftingSkipAbove &&
-    usage.weekly <= THRESHOLDS.gemini.draftingSkipAbove
+    usage.h5 < THRESHOLDS.antigravityGemini.draftingGuardAtOrAbove &&
+    usage.weekly < THRESHOLDS.antigravityGemini.draftingGuardAtOrAbove
   );
 }
 
-/** Gemini drafting windows, falling back to safe defaults for old snapshots. */
+/**
+ * The fallback Gemini (`opencode-go/gemini-4-argon`) uses the same 70% guard on
+ * its own h5/weekly windows.
+ */
+export function isSessionGeminiAvailable(usage: UsageWindow): boolean {
+  return (
+    usage.h5 < THRESHOLDS.gemini.draftingGuardAtOrAbove &&
+    usage.weekly < THRESHOLDS.gemini.draftingGuardAtOrAbove
+  );
+}
+
+/** Deprecated alias kept for callers that predate the Hydrogen route. */
+export const isGeminiDraftingAvailable = isSessionGeminiAvailable;
+
+/** Hydrogen drafting windows, falling back to safe defaults for old snapshots. */
+export function hydrogenUsage(platforms: PlatformUsage): UsageWindow {
+  return (
+    platforms["antigravity-gemini"] ??
+    SAFE_DEFAULT_USAGE["antigravity-gemini"] ?? { h5: 50, weekly: 50, d30: 50 }
+  );
+}
+
+/** Argon drafting windows, falling back to safe defaults for old snapshots. */
 export function geminiUsage(platforms: PlatformUsage): UsageWindow {
   return (
     platforms.gemini ??
@@ -97,6 +124,18 @@ function protectionNotes(platforms: PlatformUsage, stale: boolean): string[] {
   }
   if (!(zc.h5 < THRESHOLDS.zcode.emergencyH5Below)) {
     notes.push(`zcode-max 5h reserve at or below 40% (5h ${pct(zc.h5)})`);
+  }
+  const hydrogen = hydrogenUsage(platforms);
+  if (!isHydrogenDraftingAvailable(hydrogen)) {
+    notes.push(
+      `gemini-4-hydrogen drafting guarded at >=70% (5h ${pct(hydrogen.h5)}, weekly ${pct(hydrogen.weekly)})`,
+    );
+  }
+  const argon = geminiUsage(platforms);
+  if (!isSessionGeminiAvailable(argon)) {
+    notes.push(
+      `gemini-4-argon drafting fallback guarded at >=70% (5h ${pct(argon.h5)}, weekly ${pct(argon.weekly)})`,
+    );
   }
   if (stale) {
     notes.push("quota snapshot missing or stale; safe defaults in force");
@@ -294,12 +333,13 @@ export function route(taskTier: TaskTier, options: RouteOptions = {}): RouteDeci
 /**
  * Route one outbound draft (`post_drafting`).
  *
- * Drafting belongs in the current session on the Gemini model, combined with
- * the transcreate-social Skill, so the default is always
- * `opencode-go/gemini-4-argon`. When either Gemini window is above 70% (or a
- * snapshot says it is exhausted) the route degrades to the existing T2 chain:
- * Antigravity Pro while its 5h and weekly are under 70%, otherwise the local
- * static rule engine. T1/T2/T3 tier routing is untouched.
+ * Drafting belongs on Gemini 4 Hydrogen in the Antigravity Chat tab, addressed
+ * as `antigravity/gemini-4-hydrogen`, combined with the transcreate-social
+ * Skill. The fallback chain when Hydrogen's 5h or weekly window reaches its
+ * 70% guard is:
+ *   1. `opencode-go/gemini-4-argon` — the only Gemini inside OpenCode;
+ *   2. `local-static-fallback` — the zero-cost deterministic rules.
+ * T1/T2/T3 tier routing is untouched.
  */
 export function routePostDrafting(options: RouteOptions = {}): DraftingDecision {
   const now = options.now ?? new Date();
@@ -310,38 +350,47 @@ export function routePostDrafting(options: RouteOptions = {}): DraftingDecision 
 
   const platforms = loaded.snapshot.platforms;
   const facts = buildFacts(loaded.snapshot, loaded.stale, loaded.warning);
-  const gemini = geminiUsage(platforms);
+  const hydrogen = hydrogenUsage(platforms);
+  const argon = geminiUsage(platforms);
 
   let decision: DraftingDecision;
-  if (isGeminiDraftingAvailable(gemini)) {
+  if (isHydrogenDraftingAvailable(hydrogen)) {
+    decision = {
+      intent: "post_drafting",
+      model: ANTIGRAVITY_DRAFTING_MODEL.model,
+      modelId: ANTIGRAVITY_DRAFTING_MODEL.modelId,
+      pool: ANTIGRAVITY_DRAFTING_MODEL.pool,
+      alias: ANTIGRAVITY_DRAFTING_MODEL.alias,
+      degradedFrom: null,
+      reason: `Gemini 4 Hydrogen drafting within guard (5h ${pct(hydrogen.h5)} < 70%, weekly ${pct(hydrogen.weekly)} < 70%).`,
+      facts,
+      estimates: { ...ESTIMATED_DRAFTING_USAGE },
+      timestamp: now.toISOString(),
+    };
+  } else if (isSessionGeminiAvailable(argon)) {
     decision = {
       intent: "post_drafting",
       model: SESSION_DRAFTING_MODEL.model,
       modelId: SESSION_DRAFTING_MODEL.modelId,
-      pool: SESSION_DRAFTING_MODEL.provider,
+      pool: SESSION_DRAFTING_MODEL.pool,
       alias: SESSION_DRAFTING_MODEL.alias,
-      degradedFrom: null,
-      reason: `Gemini drafting within guard (5h ${pct(gemini.h5)} <= 70%, weekly ${pct(gemini.weekly)} <= 70%).`,
+      degradedFrom: ANTIGRAVITY_DRAFTING_MODEL.pool,
+      reason: `Gemini 4 Hydrogen is at or above its 70% guard (5h ${pct(hydrogen.h5)}, weekly ${pct(hydrogen.weekly)}); use the session fallback opencode-go/gemini-4-argon (5h ${pct(argon.h5)}, weekly ${pct(argon.weekly)} both < 70%).`,
       facts,
       estimates: { ...ESTIMATED_DRAFTING_USAGE },
       timestamp: now.toISOString(),
     };
   } else {
-    facts.protections.push(
-      `gemini drafting skipped above 70% (5h ${pct(gemini.h5)}, weekly ${pct(gemini.weekly)})`,
-    );
-    const review = chooseCreativeReview(platforms, false);
-    const local = review.decision === "local-static-fallback";
     decision = {
       intent: "post_drafting",
-      model: local ? "local-static-fallback" : "antigravity-pro",
-      modelId: local ? "static-rules" : "antigravity-pro",
-      pool: review.decision,
-      alias: local ? "Local static rules" : "TransCreate-Reviewer",
-      degradedFrom: "opencode-go",
-      reason: `Gemini drafting is above its 70% guard; ${review.reason}`,
+      model: "local-static-fallback",
+      modelId: "static-rules",
+      pool: "local-static-fallback",
+      alias: "Local static rules",
+      degradedFrom: ANTIGRAVITY_DRAFTING_MODEL.pool,
+      reason: `Both Gemini drafting models are guarded: gemini-4-hydrogen at 5h ${pct(hydrogen.h5)} / weekly ${pct(hydrogen.weekly)}, gemini-4-argon at 5h ${pct(argon.h5)} / weekly ${pct(argon.weekly)}. Use the zero-cost local static rules.`,
       facts,
-      estimates: local ? { ...ZERO_USAGE } : { ...ESTIMATED_USAGE["antigravity-pro"] },
+      estimates: { ...ZERO_USAGE },
       timestamp: now.toISOString(),
     };
   }

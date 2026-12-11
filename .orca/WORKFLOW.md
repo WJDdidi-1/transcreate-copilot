@@ -29,10 +29,12 @@ short result brief: what changed, verification data, and live links.
 | Tier | Work | Default | Guard / fallback |
 | --- | --- | --- | --- |
 | T1 | routine code, bug fixes, tests, CI, Git/PR merges, scheduled checks | OpenCode Go | while 5h < 80% and 30d < 85% |
-| T2 | outbound copy, transcreation, articles, reply drafts | Gemini (session model, `gemini-4-argon` here) | Antigravity Pro for architecture changes or two consecutive failures; skip to local rules or OpenCode Go when Antigravity 5h or weekly >= 70% |
+| T2 | outbound copy, transcreation, articles, reply drafts | Antigravity Chat: `gemini-4-hydrogen` | `opencode-go/gemini-4-argon` when Antigravity Gemini 5h or weekly is at or above 70%, else local static rules; Antigravity Pro for architecture changes or two consecutive failures |
 | T3 | burst compute | ZCode Max | only when OpenCode Go 5h > 85% and ZCode weekly < 75% and 5h < 60% |
 
-Never invent a model id. If "Gemini Hydrogen" is not exposed, use the available Gemini and say so.
+Actual model ids are mandatory. Gemini 4 Hydrogen runs in the Antigravity Chat tab as
+`gemini-4-hydrogen` (exact call target `antigravity/gemini-4-hydrogen`); OpenCode's `gemini-4-argon`
+is the fallback, not the primary route. Never invent a `gemini-hydrogen` id.
 
 Definition of done for any change:
 
@@ -43,7 +45,7 @@ Definition of done for any change:
    2 MB, `vhs docs/demo.tape`);
 5. the change is pushed, and a release/tag exists when the change is user-facing.
 
-## 1. The three quota policies
+## 1. The four quota policies
 
 These are encoded in `packages/quota-router` and mirrored in `.orca/routing.json`.
 
@@ -63,6 +65,13 @@ Trigger at exactly three nodes:
 If Antigravity 5h **or** weekly usage is **>= 70%**, skip the non-blocking LLM review and use the
 local static rule engine. The 70% skip does not apply to the blocking security review or the
 two-failure escalation; those are explicit, rare, and worth the spend.
+
+### Gemini 4 Hydrogen — outbound drafting pool
+
+Outbound posts, articles, and replies are drafted in the Antigravity Chat tab on
+`gemini-4-hydrogen` (call target `antigravity/gemini-4-hydrogen`). The guard is the same 70% idea as
+Antigravity Pro: at or above 70% on the h5 or weekly window, drafting falls back to
+`opencode-go/gemini-4-argon`, then to `local-static-fallback`. See §5.1 for the required chain.
 
 ### ZCode / Z.ai Max — weekly-protected, 5h emergency pool
 
@@ -89,15 +98,18 @@ instead of assuming free quota:
 | opencode-go | 50% | 50% | 50% | Builder has headroom |
 | antigravity-pro | 70% | 70% | 50% | Non-blocking review skips |
 | zcode-max | 60% | 75% | 50% | Weekly protection active, no burst |
+| antigravity-gemini | 50% | 50% | 50% | Gemini 4 Hydrogen drafting available |
+| gemini (argon fallback) | 50% | 50% | 50% | Fallback drafting available |
 
 ```sh
 pnpm quota:check
 pnpm quota:update -- --opencode-5h 62 --opencode-week 40 --opencode-30d 30 \
-  --antigravity-5h 25 --antigravity-week 55 --zcode-5h 30 --zcode-week 80
+  --antigravity-5h 25 --antigravity-week 55 --zcode-5h 30 --zcode-week 80 \
+  --hydrogen-5h 0 --hydrogen-week 5 --gemini-5h 5 --gemini-week 5
 ```
 
-Partial updates keep existing values. `quota:check` prints the levels, active protections, and the
-recommended route for T1/T2/T3. Both commands append to the usage log.
+Partial updates keep existing values. `quota:check` prints the levels, active protections, the
+recommended route for T1/T2/T3, and the `post_drafting` route. Both commands append to the usage log.
 
 Route one task without side effects beyond the log:
 
@@ -205,23 +217,29 @@ The full template and launch commands are in that folder's `README.md`.
 
 ### 5.1 Drafting chain (required, in this order)
 
-1. **Draft in the current session on the Gemini model.** Combine
-   `opencode-go/gemini-4-argon` with the `transcreate-social` Skill,
+1. **Draft on Gemini 4 Hydrogen in the Antigravity Chat tab.** Combine
+   `antigravity/gemini-4-hydrogen` (`model=gemini-4-hydrogen`) with the `transcreate-social` Skill,
    `get_platform_playbook`, and `manage_creator_persona`. The router intent is `post_drafting`
-   (`routePostDrafting()`); `.orca/routing.json` names the platform/policy `session-drafting` with
-   `alias: "Gemini (session)"`.
-2. **Quota guard.** Drafting stays on Gemini while both the h5 and weekly windows are at or below
-   70%. Above 70% on either window, fall back to the existing T2 chain: `antigravity-pro` while its
-   5h and weekly are under 70%, else `local-static-fallback`. T1/T2/T3 coding routes are unchanged.
+   (`routePostDrafting()`); `.orca/routing.json` names the platform/policy `antigravity-gemini` with
+   `alias: "Gemini 4 Hydrogen"`.
+2. **Quota guard.** Drafting stays on Hydrogen while both the h5 and weekly windows are below 70%
+   (the guard fires at or above 70%, the same protection idea as Antigravity Pro). At or above 70%
+   on either window, fall back to `opencode-go/gemini-4-argon`, the only Gemini inside OpenCode.
+   If the Argon h5 or weekly window is also at or above 70%, use `local-static-fallback`. T1/T2/T3
+   coding routes are unchanged.
 3. **Audit gate.** The draft must pass `audit_social_post` with **score >= 85 and `pass: true`**.
    A draft below the gate is revised in the session; it is never handed to `growth-agent`.
 4. **Then publish.** Only a gated draft is handed to `growth-agent`, which applies the normal
    `DRY_RUN` / `AUTO_REPLY` rules. Under Full-Autonomy Mode, public posting is autonomous: publish,
    verify the live URL, and include it in the result brief.
 
-Model naming: "Gemini Hydrogen" does not exist in this session. The only Gemini exposed by the
-session provider is `opencode-go/gemini-4-argon`; that is the real route. Do not invent a
-`gemini-hydrogen` id.
+Model naming: Gemini 4 Hydrogen is real. Orca's Antigravity Chat tab exposes it as
+`model=gemini-4-hydrogen`, confirmed by `orca orchestration worker-start --agent antigravity`
+(`model=gemini-4-hydrogen effort=medium`); the call target the router returns is
+`antigravity/gemini-4-hydrogen`. It is not an OpenCode model, which is exactly why
+`tools.opencode.models` looked like it did not exist: that list only covers the OpenCode provider.
+`opencode-go/gemini-4-argon` is the fallback for when Antigravity quota is at or above the guard.
+Do not invent a `gemini-hydrogen` id.
 
 ### 5.2 Loop
 
@@ -353,14 +371,16 @@ dropping work is not allowed.
 | Agent | Owns |
 | --- | --- |
 | OpenCode | coding, tests, CI, Git/PR, `audit_social_post`, publishing, archiving verified tasks |
-| Antigravity | outbound copy on **Gemini 4 Hydrogen**; architecture and security review on **Claude/GPT** |
+| Antigravity | outbound copy on **Gemini 4 Hydrogen** (`gemini-4-hydrogen`); architecture and security review on **Claude/GPT** |
 | ZCode | burst compute backup only |
 | Codex | avoid while its 5h window is exhausted |
 
 `preferred_model` values: `Gemini 4 Hydrogen` (copy), `Claude/GPT` (architecture/security review),
-`opencode-go` (coding), `zcode-max` (burst), `local-static-fallback` (zero-cost static pass). "Gemini
-Hydrogen" is the owner's label for the Antigravity Gemini tab; where the provider exposes a concrete
-id, the receiver resolves it — the handoff file records the label, not a secret or a provider token.
+`opencode-go` (coding), `zcode-max` (burst), `local-static-fallback` (zero-cost static pass). `Gemini 4
+Hydrogen` is the owner's label for the Antigravity Chat tab model, whose exact id is
+`gemini-4-hydrogen` (call target `antigravity/gemini-4-hydrogen`). The handoff file records the label,
+not a secret or a provider token; the receiver resolves it to the concrete id, and never substitutes
+`opencode-go/gemini-4-argon` unless Antigravity Gemini is at or above its 70% guard.
 
 ### 9.4 Quota-aware dispatch
 

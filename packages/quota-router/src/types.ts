@@ -1,9 +1,14 @@
 import { z } from "zod";
 
-/** Pools that can execute work. The local static fallback is not a quota pool. */
+/**
+ * Pools that can consume quota. `antigravity-gemini` is the Antigravity Chat
+ * tab (Gemini 4 Hydrogen); it pays for outbound drafting only. The local
+ * static fallback is not a quota pool.
+ */
 export const quotaPlatformIdSchema = z.enum([
   "opencode-go",
   "antigravity-pro",
+  "antigravity-gemini",
   "zcode-max",
 ]);
 
@@ -13,6 +18,7 @@ export type QuotaPlatformId = z.infer<typeof quotaPlatformIdSchema>;
 export const routeModelSchema = z.enum([
   "opencode-go",
   "antigravity-pro",
+  "antigravity-gemini",
   "zcode-max",
   "local-static-fallback",
 ]);
@@ -31,8 +37,8 @@ export type TaskTier = z.infer<typeof taskTierSchema>;
 
 /**
  * Work intents that are routed independently of the coding tiers. Drafting is
- * not a coding task: it always starts in the current session on the Gemini
- * model and only degrades to the review pools when Gemini is under quota guard.
+ * not a coding task: it starts on Gemini 4 Hydrogen in the Antigravity Chat
+ * tab and only degrades when that pool is at or above its quota guard.
  */
 export const taskIntentSchema = z.enum(["post_drafting"]);
 
@@ -52,9 +58,16 @@ export const platformUsageSchema = z.object({
   "antigravity-pro": usageWindowSchema,
   "zcode-max": usageWindowSchema,
   /**
-   * Gemini drafting windows, measured inside the OpenCode Go provider. Optional
-   * so older snapshots without the key still validate; when absent the router
-   * uses the safe defaults.
+   * Gemini 4 Hydrogen windows in the Antigravity Chat tab. This is the primary
+   * drafting pool, so it carries its own h5/weekly/d30 windows and a 70% guard.
+   * Optional so older snapshots without the key still validate; when absent the
+   * router uses the safe defaults.
+   */
+  "antigravity-gemini": usageWindowSchema.optional(),
+  /**
+   * Gemini drafting windows for `opencode-go/gemini-4-argon`, the fallback used
+   * only when the Antigravity Gemini pool is at or above its guard. Optional
+   * for the same reason as above.
    */
   gemini: usageWindowSchema.optional(),
 });
@@ -125,27 +138,31 @@ export interface RouteDecision {
 }
 
 /**
- * Models a drafting call can use. `opencode-go/gemini-4-argon` is the only
- * Gemini exposed by the session provider; it is addressed as provider/model.
+ * Models a drafting call can use, addressed as provider/model.
+ * - `antigravity/gemini-4-hydrogen` is the Antigravity Chat tab's Gemini 4
+ *   Hydrogen and the default drafting target.
+ * - `opencode-go/gemini-4-argon` is the only Gemini inside OpenCode and the
+ *   first fallback when Antigravity Gemini quota is at or above the guard.
+ * - `local-static-fallback` is the zero-cost deterministic last resort.
  */
 export const draftingModelSchema = z.enum([
+  "antigravity/gemini-4-hydrogen",
   "opencode-go/gemini-4-argon",
-  "antigravity-pro",
   "local-static-fallback",
 ]);
 
 export type DraftingModel = z.infer<typeof draftingModelSchema>;
 
-/** Route for `post_drafting`: always the session Gemini unless quota-guarded. */
+/** Route for `post_drafting`: Hydrogen first, Argon second, local rules last. */
 export interface DraftingDecision {
   intent: TaskIntent;
   /** Exact provider/model identifier the host should call. */
   model: DraftingModel;
-  /** Active model inside the provider, e.g. `gemini-4-argon`. */
+  /** Active model inside the provider, e.g. `gemini-4-hydrogen`. */
   modelId: string;
   /** Quota pool that pays for the call. */
   pool: RouteModel;
-  /** Human label from `.orca/routing.json`, e.g. "Gemini (session)". */
+  /** Human label from `.orca/routing.json`, e.g. "Gemini 4 Hydrogen". */
   alias: string;
   degradedFrom: QuotaPlatformId | null;
   reason: string;

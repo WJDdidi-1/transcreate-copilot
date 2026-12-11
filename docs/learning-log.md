@@ -26,10 +26,19 @@ reported a four-hour-old task as 2191 days old. Lesson: parse the documented for
 
 ## 2026-12-11 — drafting route and new connectors
 
-**A requested model name is not a model id.** The task asked for "Gemini Hydrogen"; the session
-provider exposes only `opencode-go/gemini-4-argon`. Inventing `gemini-hydrogen` would have produced
-a route nobody can call. Lesson: verify the provider/model pair before encoding a policy, and
-record the discrepancy next to the route.
+**A requested model name is not a model id — and one provider's model list is not the machine.**
+The task asked for "Gemini Hydrogen". `tools.opencode.models` only lists the OpenCode provider, and
+it showed just `opencode-go/gemini-4-argon`, so the earlier entry here concluded that Hydrogen did not
+exist and routed drafting to Argon. That was wrong: Orca's **Antigravity Chat** tab exposes
+`model=gemini-4-hydrogen` (confirmed by `orca orchestration worker-start --agent antigravity`, which
+reports `model=gemini-4-hydrogen effort=medium`). The model list was misleading because it describes
+one provider, not the set of tabs in the IDE. Corrected route: `post_drafting` targets
+`antigravity/gemini-4-hydrogen`; `opencode-go/gemini-4-argon` is only the fallback at or above the
+70% Antigravity Gemini guard. Lesson: verify a model by asking the runtime that will execute it (the
+tab, via `worker-start --agent …`), not by listing a single provider's catalogue — and when a
+correction lands, amend the old lesson instead of deleting it, so the next agent does not repeat the
+reasoning that produced the error. The label stays the owner's ("Gemini 4 Hydrogen"); the machine id
+is `gemini-4-hydrogen`.
 
 **The audit gate and the linter's own pass score are different numbers.** `audit_social_post`
 passes at 60 with no critical issue, but growth handoff is stricter: score >= 85 and `pass: true`.

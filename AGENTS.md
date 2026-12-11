@@ -36,8 +36,8 @@ so work moves between them as local files under `.orca/handoff/`. Protocol:
 set `status: completed`, and move the task to `to-opencode/`; OpenCode verifies and archives it.
 
 **Division of labour.** OpenCode: coding, tests, CI, Git/PR, `audit_social_post`, publishing,
-archiving. Antigravity: outbound copy with `Gemini 4 Hydrogen`; architecture/security review with
-`Claude/GPT`. ZCode: burst compute only, never routine work.
+archiving. Antigravity: outbound copy with `Gemini 4 Hydrogen` (`gemini-4-hydrogen`); architecture and
+security review with `Claude/GPT`. ZCode: burst compute only, never routine work.
 
 **Quota snapshot (2026-12-11, not a promise).** Codex 5h 100% → avoid. OpenCode 12%/24% → routine
 builds. Antigravity Gemini 5h 0% and Claude/GPT 5h 0% → copy and high-value review. Re-read the live
@@ -55,20 +55,23 @@ The bus is local files only: no daemon, no socket, no network.
 Every outbound draft — post, article, or reply — follows this order. Do not skip a step and do not
 let `growth-agent` draft on its own.
 
-1. **Draft in the current session.** Use the session Gemini model
-   `opencode-go/gemini-4-argon` together with the `transcreate-social` Skill,
-   `get_platform_playbook`, and `manage_creator_persona`. The quota router exposes this as the
-   `post_drafting` intent (`routePostDrafting()`, `.orca/routing.json` `intents`). When Gemini 5h
-   **or** weekly usage is above 70%, drafting falls back to the T2 chain: `antigravity-pro` while
-   its 5h and weekly are under 70%, otherwise `local-static-fallback`.
+1. **Draft on Gemini 4 Hydrogen.** Use the Antigravity Chat tab model
+   `antigravity/gemini-4-hydrogen` (`model=gemini-4-hydrogen`) together with the `transcreate-social`
+   Skill, `get_platform_playbook`, and `manage_creator_persona`. The quota router exposes this as the
+   `post_drafting` intent (`routePostDrafting()`, `.orca/routing.json` `intents`). When the
+   Antigravity Gemini h5 **or** weekly window is at or above the 70% guard, drafting falls back to
+   `opencode-go/gemini-4-argon`, the only Gemini inside OpenCode; when Argon is also at or above 70%,
+   the route is `local-static-fallback`.
 2. **Pass the audit gate.** The draft must pass `audit_social_post` with **score >= 85 and
    `pass: true`**. A failing draft is revised in the session; it is never handed off.
 3. **Then publish.** Only a gated draft goes to `growth-agent`, which posts or replies with
    `DRY_RUN`/`AUTO_REPLY` rules unchanged.
 
-Model naming: the owner asked for "Gemini Hydrogen", but that model does not exist in this session.
-The only Gemini exposed by the session provider is `opencode-go/gemini-4-argon`, so that is the
-route. Never invent a `gemini-hydrogen` identifier.
+Model naming: Gemini 4 Hydrogen is real and runs in Orca's Antigravity Chat tab as
+`gemini-4-hydrogen`; the exact call target is `antigravity/gemini-4-hydrogen`. It is not an OpenCode
+model — that provider only lists `gemini-4-argon`, which is why the model list alone looked
+misleading. `opencode-go/gemini-4-argon` is the fallback whenever Antigravity quota is at or above
+the guard. Never invent a `gemini-hydrogen` id.
 
 ## Definition of done
 

@@ -33,14 +33,15 @@ Read the drafts in the poll output before enabling either.
 
 ## Drafting chain
 
-`growth-agent` does not compose final copy. A draft is written in the current session on
-`opencode-go/gemini-4-argon` with the `transcreate-social` Skill, `get_platform_playbook`, and
-`manage_creator_persona`, then it must pass `audit_social_post` with **score >= 85 and
-`pass: true`**. Only a gated draft is passed here for publishing or replying.
+`growth-agent` does not compose final copy. A draft is written in Orca's Antigravity Chat tab on
+Gemini 4 Hydrogen, `antigravity/gemini-4-hydrogen` (`model=gemini-4-hydrogen`), with the
+`transcreate-social` Skill, `get_platform_playbook`, and `manage_creator_persona`, then it must pass
+`audit_social_post` with **score >= 85 and `pass: true`**. Only a gated draft is passed here for
+publishing or replying.
 
-The quota router exposes the route as `post_drafting`: Gemini while its h5 and weekly windows are at
-or below 70%, then `antigravity-pro` while that pool is under 70%, then `local-static-fallback`.
-"Gemini Hydrogen" does not exist in this session; `opencode-go/gemini-4-argon` is the real id.
+The quota router exposes the route as `post_drafting`: Gemini 4 Hydrogen while its h5 and weekly
+windows are below 70%, then `opencode-go/gemini-4-argon` while that fallback is below 70%, then
+`local-static-fallback`. Run `pnpm quota:check` to see the current choice.
 
 ## Connectors
 

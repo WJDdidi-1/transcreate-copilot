@@ -1,4 +1,5 @@
 export {
+  ANTIGRAVITY_DRAFTING_MODEL,
   createSafeDefaultSnapshot,
   DRAFTING_POLICY,
   ESTIMATED_DRAFTING_USAGE,
@@ -13,10 +14,13 @@ export type { TierPolicy } from "./config.js";
 
 export {
   geminiUsage,
+  hydrogenUsage,
   isAntigravityAvailable,
   isAntigravityExhausted,
   isGeminiDraftingAvailable,
+  isHydrogenDraftingAvailable,
   isOpencodeTappedOut,
+  isSessionGeminiAvailable,
   isZcodeBurstEligible,
   isZcodeWeeklyProtected,
   route,

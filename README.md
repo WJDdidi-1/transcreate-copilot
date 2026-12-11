@@ -100,12 +100,14 @@ There are two core products. Everything else either supports them or is historic
 not required to use the MCP server or the skill; `pnpm -r build` still builds them so maintainer
 scripts keep working.
 
-Outbound drafting happens in the current session on `opencode-go/gemini-4-argon`, combined with the
-`transcreate-social` Skill, `get_platform_playbook`, and `manage_creator_persona`. A draft must pass
-`audit_social_post` with **score >= 85 and `pass: true`** before `growth-agent` may publish or
-reply. The name "Gemini Hydrogen" does not exist in this session; `opencode-go/gemini-4-argon` is
-the real model id. `pnpm growth:status` reports connector configuration and reachability without
-printing secrets.
+Outbound drafting happens in Orca's Antigravity Chat tab on Gemini 4 Hydrogen, addressed as
+`antigravity/gemini-4-hydrogen` (`model=gemini-4-hydrogen`), combined with the `transcreate-social`
+Skill, `get_platform_playbook`, and `manage_creator_persona`. A draft must pass `audit_social_post`
+with **score >= 85 and `pass: true`** before `growth-agent` may publish or reply. When the
+Antigravity Gemini h5 or weekly window is at or above the 70% guard, drafting falls back to
+`opencode-go/gemini-4-argon`, the only Gemini inside OpenCode; if Argon is also at or above 70% it
+falls back to the local static rules. `pnpm quota:check` prints the live `post_drafting` route.
+`pnpm growth:status` reports connector configuration and reachability without printing secrets.
 
 ## Quickstart
 

@@ -124,20 +124,35 @@ describe("quota:check CLI", () => {
 });
 
 describe("draft CLI", () => {
-  it("prints the session Gemini route and JSON model id", () => {
+  it("prints the Gemini 4 Hydrogen route and JSON model id", () => {
     expect(main(["draft", "--json"])).toBe(0);
     const output = vi
       .mocked(console.log)
       .mock.calls.map((call) => call.join(" "))
       .join("\n");
-    const parsed = JSON.parse(output) as { intent: string; model: string };
+    const parsed = JSON.parse(output) as { intent: string; model: string; pool: string };
     expect(parsed.intent).toBe("post_drafting");
-    expect(parsed.model).toBe("opencode-go/gemini-4-argon");
+    expect(parsed.model).toBe("antigravity/gemini-4-hydrogen");
+    expect(parsed.pool).toBe("antigravity-gemini");
   });
 
   it("accepts gemini water levels and stores them in the snapshot", () => {
     expect(main(["update", "--gemini-5h", "71"])).toBe(0);
     expect(readState().platforms.gemini).toEqual({ h5: 71, weekly: 50, d30: 50 });
+  });
+
+  it("accepts hydrogen water levels and falls back to Argon at the guard", () => {
+    expect(main(["update", "--hydrogen-5h", "70"])).toBe(0);
+    expect(readState().platforms["antigravity-gemini"]).toEqual({ h5: 70, weekly: 50, d30: 50 });
+    vi.mocked(console.log).mockClear();
+    expect(main(["draft", "--json"])).toBe(0);
+    const output = vi
+      .mocked(console.log)
+      .mock.calls.map((call) => call.join(" "))
+      .join("\n");
+    const parsed = JSON.parse(output) as { model: string; degradedFrom: string };
+    expect(parsed.model).toBe("opencode-go/gemini-4-argon");
+    expect(parsed.degradedFrom).toBe("antigravity-gemini");
   });
 });
 

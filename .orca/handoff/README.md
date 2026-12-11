@@ -36,7 +36,7 @@ The timestamp is UTC and sorts lexicographically, so the oldest pending task is 
 id: a1b2c3
 from_agent: opencode
 target_agent: antigravity
-preferred_model: Gemini 4 Hydrogen
+preferred_model: Gemini 4 Hydrogen   # Antigravity Chat model id: gemini-4-hydrogen
 task_type: copywriting
 context_files:
   - campaigns/v0.2-launch/x-thread.md
@@ -95,14 +95,17 @@ are stripped. Nested maps are not supported and are reported as malformed — us
 
 | Work | `preferred_model` | Why |
 | --- | --- | --- |
-| Outbound copy, transcreation, replies | `Gemini 4 Hydrogen` | Antigravity's Gemini tab is the copy pool; 5h quota is usually free. In this repo the session model id is `opencode-go/gemini-4-argon`. |
+| Outbound copy, transcreation, replies | `Gemini 4 Hydrogen` | Antigravity Chat tab model `gemini-4-hydrogen` (call target `antigravity/gemini-4-hydrogen`); it is the copy pool and its 5h quota is usually free. `opencode-go/gemini-4-argon` is only the fallback when Antigravity Gemini is at or above its 70% guard. |
 | Architecture and security review | `Claude/GPT` | Different model family from the author, and scarce quota is reserved for reviews that block a merge. |
 | Coding, tests, CI, Git, docs | `opencode-go` | Main execution pool. |
 | Burst compute | `zcode-max` | Weekly-protected; only when OpenCode is tapped out. |
 | Zero-cost static pass | `local-static-fallback` | Deterministic rules, no model call. |
 
-Record the label the owner uses (`Gemini 4 Hydrogen`), even where the provider exposes a different
-id. The session model is resolved by the receiving tab, not by this file.
+Record the label the owner uses (`Gemini 4 Hydrogen`), even where the provider exposes a different id.
+`preferred_model: Gemini 4 Hydrogen` means the Antigravity Chat tab model **`gemini-4-hydrogen`**
+(call target `antigravity/gemini-4-hydrogen`); the receiving tab resolves it. It is never
+`opencode-go/gemini-4-argon` unless Antigravity Gemini is at or above the 70% guard, in which case
+the router records the fallback in the usage log.
 
 ## Lifecycle
 

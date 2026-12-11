@@ -3,7 +3,6 @@ import {
   createSafeDefaultSnapshot,
   DRAFTING_POLICY,
   SAFE_DEFAULT_USAGE,
-  SESSION_DRAFTING_MODEL,
   TIER_POLICIES,
   THRESHOLDS,
 } from "./config.js";
@@ -25,11 +24,8 @@ import {
   type UsageWindow,
 } from "./types.js";
 
-const PLATFORM_ORDER: readonly QuotaPlatformId[] = [
-  "opencode-go",
-  "antigravity-pro",
-  "zcode-max",
-];
+/** Coding pools shown as water levels; the Gemini drafting pools print separately. */
+const PLATFORM_ORDER = ["opencode-go", "antigravity-pro", "zcode-max"] as const satisfies readonly QuotaPlatformId[];
 
 const FLAG_MAP: Record<string, FlagTarget> = {
   "--opencode-5h": ["opencode-go", "h5"],
@@ -44,10 +40,13 @@ const FLAG_MAP: Record<string, FlagTarget> = {
   "--gemini-5h": ["gemini", "h5"],
   "--gemini-week": ["gemini", "weekly"],
   "--gemini-30d": ["gemini", "d30"],
+  "--hydrogen-5h": ["antigravity-gemini", "h5"],
+  "--hydrogen-week": ["antigravity-gemini", "weekly"],
+  "--hydrogen-30d": ["antigravity-gemini", "d30"],
 };
 
-/** Gemini is an optional drafting pool tracked alongside the coding pools. */
-type FlagTarget = [QuotaPlatformId | "gemini", keyof UsageWindow];
+/** Gemini pools are optional drafting quotas tracked alongside the coding pools. */
+type FlagTarget = ["gemini" | "antigravity-gemini" | QuotaPlatformId, keyof UsageWindow];
 
 function pct(value: number): string {
   return `${value.toFixed(1)}%`;
@@ -121,7 +120,13 @@ function printWaterLevels(snapshot: QuotaSnapshot, stale: boolean, source: strin
   const gemini = snapshot.platforms.gemini;
   if (gemini) {
     console.log(
-      `  ${"gemini".padEnd(16)} ${pct(gemini.h5).padStart(7)} ${pct(gemini.weekly).padStart(8)} ${pct(gemini.d30).padStart(7)}`,
+      `  ${"gemini (argon)".padEnd(16)} ${pct(gemini.h5).padStart(7)} ${pct(gemini.weekly).padStart(8)} ${pct(gemini.d30).padStart(7)}`,
+    );
+  }
+  const hydrogen = snapshot.platforms["antigravity-gemini"];
+  if (hydrogen) {
+    console.log(
+      `  ${"hydrogen".padEnd(16)} ${pct(hydrogen.h5).padStart(7)} ${pct(hydrogen.weekly).padStart(8)} ${pct(hydrogen.d30).padStart(7)}`,
     );
   }
 }
@@ -162,7 +167,7 @@ function printPolicies(): void {
     `  ZCode Max: weekly protection at >= ${THRESHOLDS.zcode.weeklyProtectionAtOrAbove}%; burst needs weekly < ${THRESHOLDS.zcode.emergencyWeeklyBelow}% and 5h < ${THRESHOLDS.zcode.emergencyH5Below}%`,
   );
   console.log(
-    `  Gemini drafting: ${SESSION_DRAFTING_MODEL.model} while 5h and weekly <= ${THRESHOLDS.gemini.draftingSkipAbove}%; above that, ${DRAFTING_POLICY.fallbackChain.join(" -> ")}`,
+    `  Gemini drafting: ${DRAFTING_POLICY.model} while 5h and weekly < ${THRESHOLDS.antigravityGemini.draftingGuardAtOrAbove}%; at or above, fallback ${DRAFTING_POLICY.fallbackChain.join(" -> ")}`,
   );
 }
 
@@ -224,6 +229,10 @@ function commandUpdate(argv: readonly string[]): number {
     "opencode-go": { ...base.platforms["opencode-go"] },
     "antigravity-pro": { ...base.platforms["antigravity-pro"] },
     "zcode-max": { ...base.platforms["zcode-max"] },
+    "antigravity-gemini": {
+      ...(base.platforms["antigravity-gemini"] ??
+        SAFE_DEFAULT_USAGE["antigravity-gemini"] ?? { h5: 50, weekly: 50, d30: 50 }),
+    },
     gemini: {
       ...(base.platforms.gemini ??
         SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }),
@@ -241,9 +250,10 @@ function commandUpdate(argv: readonly string[]): number {
     }
     const [platform, window] = target;
     const value = parseNumber(raw, flag);
-    if (platform === "gemini") {
-      platforms.gemini = {
-        ...(platforms.gemini ?? SAFE_DEFAULT_USAGE.gemini ?? { h5: 50, weekly: 50, d30: 50 }),
+    if (platform === "gemini" || platform === "antigravity-gemini") {
+      platforms[platform] = {
+        ...(platforms[platform] ??
+          SAFE_DEFAULT_USAGE[platform] ?? { h5: 50, weekly: 50, d30: 50 }),
         [window]: value,
       };
     } else {
@@ -352,15 +362,18 @@ Usage:
   quota-router update [--opencode-5h N] [--opencode-week N] [--opencode-30d N]
                       [--antigravity-5h N] [--antigravity-week N] [--antigravity-30d N]
                       [--zcode-5h N] [--zcode-week N] [--zcode-30d N]
-                      [--gemini-5h N] [--gemini-week N] [--gemini-30d N] [--json]
+                      [--gemini-5h N] [--gemini-week N] [--gemini-30d N]
+                      [--hydrogen-5h N] [--hydrogen-week N] [--hydrogen-30d N] [--json]
   quota-router route --tier T1_ROUTINE|T2_CREATIVE_REVIEW|T3_CRITICAL_FIX
                       [--failures N] [--review copy|security] [--json] [--no-log]
-  quota-router draft [--json] [--no-log]   # post_drafting -> opencode-go/gemini-4-argon
+  quota-router draft [--json] [--no-log]   # post_drafting -> antigravity/gemini-4-hydrogen
   quota-router gate [--json]     # exit 0 = Antigravity handoff, exit 3 = local fallback
 
 Safe defaults when no fresh snapshot exists:
-  opencode-go 50/50/50, antigravity-pro 70/70/50, zcode-max 60/75/50, gemini 50/50/50
-  (h5/weekly/30d). Drafting falls back above 70% on the Gemini h5 or weekly window.`);
+  opencode-go 50/50/50, antigravity-pro 70/70/50, zcode-max 60/75/50,
+  antigravity-gemini 50/50/50, gemini 50/50/50 (h5/weekly/30d).
+  Drafting stays on Gemini 4 Hydrogen while both drafting windows are below 70%;
+  at or above 70% it falls back to opencode-go/gemini-4-argon, then to local rules.`);
 }
 
 export function main(argv: readonly string[] = process.argv.slice(2)): number {

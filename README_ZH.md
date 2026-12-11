@@ -96,11 +96,13 @@ true`。
 `quota-router` 和 `growth-agent` 是可选内部自动化组件；使用 MCP Server 或 Skill 都不需要安装它们。
 `pnpm -r build` 仍会构建它们，以保证维护者脚本可用。
 
-对外草稿统一在当前会话里由 `opencode-go/gemini-4-argon` 生成，并结合 `transcreate-social`
+对外草稿在 Orca 的 Antigravity Chat 标签页里由 Gemini 4 Hydrogen 生成，调用标识为
+`antigravity/gemini-4-hydrogen`（`model=gemini-4-hydrogen`），并结合 `transcreate-social`
 Skill、`get_platform_playbook` 和 `manage_creator_persona`。草稿必须通过 `audit_social_post`，
-达到 **score >= 85 且 `pass: true`**，之后 `growth-agent` 才能发布或回复。本会话不存在
-"Gemini Hydrogen" 这个模型，真实 id 是 `opencode-go/gemini-4-argon`。`pnpm growth:status`
-会报告各连接器的配置与连通性，且不会打印任何密钥值。
+达到 **score >= 85 且 `pass: true`**，之后 `growth-agent` 才能发布或回复。当 Antigravity Gemini
+的 5h 或 weekly 窗口达到 70% 阈值时，回退到 OpenCode 里唯一的 Gemini `opencode-go/gemini-4-argon`；
+两者都达到阈值时，再回退到本地静态规则。`pnpm quota:check` 会打印当前的 `post_drafting` 路由。
+`pnpm growth:status` 会报告各连接器的配置与连通性，且不会打印任何密钥值。
 
 ## 快速开始
 
