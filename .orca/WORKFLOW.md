@@ -223,3 +223,26 @@ without reading the generated replies first.
 | `.orca/inbox/*.md` | no (folder tracked via `.gitkeep`) | Local fix queue. |
 | `.env` | no | Credentials. Only `.env.example` is tracked. |
 | `campaigns/**` | yes | Real launch copy, no fabricated metrics. |
+
+## 8. Continuous review loop
+
+Review is not a release-only event. Run this loop weekly (the Orca automation "Weekly review" does
+it) and before every release. Record every lesson in `docs/learning-log.md`; a lesson that changes
+nothing is not a lesson.
+
+1. **Install parity.** `pnpm install --frozen-lockfile --force`, then the full
+   typecheck/test/build. A clean install catches CI-only failures that an existing `node_modules`
+   hides.
+2. **CI, not local.** `gh run list` — the latest `main` run must be green.
+3. **Publish state.** Compare `package.json` with `npm view transcreate-mcp-server version`; check
+   for staged versions waiting on the owner's 2FA.
+4. **Own copy.** Re-audit every file in `campaigns/` with the current rules; nothing below 90.
+5. **Demo freshness.** `node scripts/demo-audit.mjs` must match `docs/demo.gif`; re-record with
+   `vhs docs/demo.tape` when the CLI, install line, or scores change.
+6. **Feedback to rules.** Turn every real bug, complaint, or "this sounds translated" example into
+   a rule plus a test. Prefer deterministic checks over model instructions.
+7. **Docs truth.** `README.md` / `README_ZH.md` / `RELEASE_NOTES.md` may not claim more than the
+   shipped version. Update the learning log with what changed.
+
+Quota guard: if `.orca/quota-state.json` says OpenCode Go is above 80% (5h) or 85% (30d), run the
+review as a read-only static pass and defer code changes to the next window.

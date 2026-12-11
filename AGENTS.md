@@ -27,6 +27,8 @@ only the items that truly need them. See `.orca/WORKFLOW.md` for the full operat
 4. `docs/demo.gif` re-recorded (`vhs docs/demo.tape`) when CLI behavior or install flow changes,
    kept under 2 MB.
 5. Pushed to `origin/main`; tag/release for user-facing releases.
+6. `docs/learning-log.md` updated when a run teaches something; the weekly review loop in
+   `.orca/WORKFLOW.md` §8 is followed.
 
 ## Layout
 
