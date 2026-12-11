@@ -9,17 +9,30 @@ All work in this repository is executed end-to-end by the bot. That includes req
 features, bug fixes, dependency and CI changes, test runs, demo re-recording, documentation,
 release notes, commits, pushes, PR creation, and merges.
 
-The owner is interrupted only for:
+The owner is interrupted only for three hard blockers:
 
-- **external account approval** that requires their 2FA or identity, such as npm staged-publish
-  approval or a marketplace review;
-- **public posting under their name** where platform risk control applies (Show HN, Reddit,
-  X, Dev.to, V2EX, 小红书);
-- **a genuine product decision** that cannot be inferred from the repository or prior instructions.
+1. **a human browser action** — account registration, captcha, or 2FA approval (for example npm
+   staged-publish approval);
+2. **a required external API key** that is missing from `.env` and cannot be obtained through a
+   local CLI;
+3. **an irreversible destructive action** — deleting a remote repository, or force-overwriting
+   history in a way that loses data.
+
+Public posting, article publishing, replies, issue creation, PRs and merges are autonomous: decide
+on the highest-value action, execute it, verify, and report. Never stop to present options.
 
 Everything else runs to completion first. Only when the whole loop is green does the bot send a
-short review checklist: what changed, what was verified, links, and the one or two items that
-actually need the owner.
+short result brief: what changed, verification data, and live links.
+
+### Model routing (autonomous)
+
+| Tier | Work | Default | Guard / fallback |
+| --- | --- | --- | --- |
+| T1 | routine code, bug fixes, tests, CI, Git/PR merges, scheduled checks | OpenCode Go | while 5h < 80% and 30d < 85% |
+| T2 | outbound copy, transcreation, articles, reply drafts | Gemini (session model, `gemini-4-argon` here) | Antigravity Pro for architecture changes or two consecutive failures; skip to local rules or OpenCode Go when Antigravity 5h or weekly >= 70% |
+| T3 | burst compute | ZCode Max | only when OpenCode Go 5h > 85% and ZCode weekly < 75% and 5h < 60% |
+
+Never invent a model id. If "Gemini Hydrogen" is not exposed, use the available Gemini and say so.
 
 Definition of done for any change:
 
@@ -203,7 +216,8 @@ The full template and launch commands are in that folder's `README.md`.
 3. **Audit gate.** The draft must pass `audit_social_post` with **score >= 85 and `pass: true`**.
    A draft below the gate is revised in the session; it is never handed to `growth-agent`.
 4. **Then publish.** Only a gated draft is handed to `growth-agent`, which applies the normal
-   `DRY_RUN` / `AUTO_REPLY` rules. Public posting under the owner's name still needs their approval.
+   `DRY_RUN` / `AUTO_REPLY` rules. Under Full-Autonomy Mode, public posting is autonomous: publish,
+   verify the live URL, and include it in the result brief.
 
 Model naming: "Gemini Hydrogen" does not exist in this session. The only Gemini exposed by the
 session provider is `opencode-go/gemini-4-argon`; that is the real route. Do not invent a
@@ -213,7 +227,8 @@ session provider is `opencode-go/gemini-4-argon`; that is the real route. Do not
 
 1. `pnpm growth:campaign` regenerates first-wave copy for X, Reddit, Dev.to, V2EX, and 小红书.
    Every file in `campaigns/` must clear the 85 audit gate before it is published.
-2. The owner reviews and publishes manually (or with credentials in `.env` and `DRY_RUN=false`).
+2. Publish autonomously once the gate passes; write the resulting article/post ID back into `.env`
+   (for example `DEVTO_ARTICLE_ID`) so comment polling can start.
 3. `pnpm growth:status` reports which connectors are configured and reachable. It prints no secret
    values, and a missing key is a normal "not configured" line, not an error.
 4. `pnpm growth:poll` polls mentions/replies/comments. Intent classification is local-first; only
@@ -221,14 +236,21 @@ session provider is `opencode-go/gemini-4-argon`; that is the real route. Do not
 5. `pnpm growth:poll` also polls Bluesky `mention`/`reply` notifications through
    `app.bsky.notification.listNotifications`; actionable items follow the same fixture, GitHub
    issue, and `.orca/inbox/` path as every other platform.
-4. Real bugs, feature requests, and "translation feels off" reports are appended to
+6. Real bugs, feature requests, and "translation feels off" reports are appended to
    `packages/core/tests/fixtures/feedback-regressions.json`, opened as a GitHub issue labelled
    `[Auto-Feedback]` (when `DRY_RUN=false`), and written to `.orca/inbox/` as a token-frugal fix
    task.
-5. The next worker picks up `.orca/inbox/*.md`, runs the loop from Step 1.
+7. The next worker picks up `.orca/inbox/*.md`, runs the loop from Step 1.
 
-`DRY_RUN=true` is the default. `AUTO_REPLY=true` is required to send anything. Never set both
-without reading the generated replies first.
+`DRY_RUN=true` is the default. `AUTO_REPLY=true` is required to send anything. Under Full-Autonomy
+Mode the bot may set it after a dry run shows clean drafts; public replies still pass the 85 audit
+gate.
+
+### 5.3 Scheduled routines
+
+- **Daily 09:30 — Daily growth poll.** Runs `pnpm growth:poll`, drafts replies under the 85 gate,
+  files `[Auto-Feedback]` issues, and reports only when something happened.
+- **Monday 10:00 — Weekly review.** Runs §8 end to end and appends to `docs/learning-log.md`.
 
 ## 6. GitHub settings required for auto-merge
 

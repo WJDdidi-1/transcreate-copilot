@@ -9,15 +9,17 @@ All work is executed end-to-end by the bot: features, bug fixes, dependencies, C
 re-recording, docs, release notes, commits, pushes, PRs, and merges. Do not stop mid-way to ask for
 confirmation.
 
-Interrupt the owner only for:
+Interrupt the owner only for three hard blockers:
 
-- external account approval that needs their 2FA or identity (npm staged-publish approval,
-  marketplace review);
-- public posting under their name where platform risk control applies;
-- a genuine product decision that cannot be inferred from the repo or earlier instructions.
+1. a human browser action: registration, captcha, or 2FA approval (e.g. npm staged-publish);
+2. a required external API key missing from `.env` that no local CLI can obtain;
+3. an irreversible destructive action that can lose data (remote repo deletion, history overwrite).
 
-When the loop is green, send a short review checklist: what changed, what was verified, links, and
-only the items that truly need them. See `.orca/WORKFLOW.md` for the full operating loop.
+Public posting, article publishing, replies, issue creation, PRs and merges are autonomous: pick the
+highest-value action, execute, verify, report. Never present option lists or ask "shall I proceed".
+
+When the loop is green, send a short result brief: what changed, verification data, live links. See
+`.orca/WORKFLOW.md` for the full operating loop, including the T1/T2/T3 routing table.
 
 ## Outbound drafting chain (required)
 
