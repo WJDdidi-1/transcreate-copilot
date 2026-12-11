@@ -83,6 +83,13 @@ Add tests for behavior, not snapshots. Cover success, invalid/missing input, emp
 punctuation-only text, long text, every platform boundary, known bad copy failing, clean copy
 passing, persona file safety, and a real in-memory MCP round trip.
 
+## Security
+
+Do not open a public issue for a vulnerability. Report it through the private advisory flow in
+[SECURITY.md](./SECURITY.md) and never paste API keys, tokens, or private drafts into an issue.
+Audited text and persona content are local data; they are never executed and never sent to a model
+by this project.
+
 ## Pull requests
 
 - Keep commits focused and describe the user-visible change.

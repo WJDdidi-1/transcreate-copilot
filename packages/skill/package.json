@@ -1,6 +1,6 @@
 {
   "name": "@transcreate/skill",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "Open-source Agent Skill for cross-cultural transcreation on Reddit, Hacker News, X, Product Hunt, and Dev.to.",
   "license": "MIT",

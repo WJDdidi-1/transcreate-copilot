@@ -15,10 +15,10 @@ The server exposes four tools:
 Supported platforms: Reddit, Hacker News, X, Product Hunt, Dev.to. Post types: `launch`,
 `build_in_public`, `ask_feedback`, `reply`.
 
-## Run it with npx (recommended, once published)
+## Run it with npx (recommended)
 
-> This path needs `transcreate-mcp-server@0.2.2` to be published to npm. Before the release, use
-> the local build below. No global install is required.
+`npx -y transcreate-mcp-server` fetches the published package from npm and starts the stdio
+server. No global install is required.
 
 **Claude Code**
 

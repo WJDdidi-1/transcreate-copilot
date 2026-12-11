@@ -2,10 +2,9 @@
 
 Two ways to run the server. Pick one per host.
 
-## Way A: npx (recommended, once published)
+## Way A: npx (recommended)
 
-No clone, no build. These files need `transcreate-mcp-server@0.2.2` to be published to npm; before
-that, use Way B.
+No clone, no build. `npx -y transcreate-mcp-server` fetches the published package from npm.
 
 | Host | File to copy | Where it goes |
 | --- | --- | --- |

@@ -5,7 +5,12 @@ import { auditSocialPost } from "./tools/audit.js";
 import { getPlatformPlaybook } from "./tools/playbook.js";
 import { decodeThreadVibe } from "./tools/vibe.js";
 import { manageCreatorPersona, type PersonaStoreOptions } from "./tools/persona.js";
-import { personaInputSchema, platformIdSchema, postTypeSchema } from "./types.js";
+import {
+  personaToolInputSchema,
+  platformIdSchema,
+  postTypeSchema,
+  type PersonaInput,
+} from "./types.js";
 
 export interface ServerOptions {
   persona?: PersonaStoreOptions;
@@ -153,7 +158,7 @@ export function createTranscreateServer(options: ServerOptions = {}): McpServer 
     {
       title: "Manage the creator persona",
       description: PERSONA_DESCRIPTION,
-      inputSchema: personaInputSchema,
+      inputSchema: personaToolInputSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -161,7 +166,8 @@ export function createTranscreateServer(options: ServerOptions = {}): McpServer 
         openWorldHint: false,
       },
     },
-    async (input) => jsonResult(await manageCreatorPersona(input, options.persona ?? {})),
+    async (input) =>
+      jsonResult(await manageCreatorPersona(input as unknown as PersonaInput, options.persona ?? {})),
   );
 
   return server;

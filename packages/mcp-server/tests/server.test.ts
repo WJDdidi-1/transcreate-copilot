@@ -71,6 +71,30 @@ describe("MCP server", () => {
     }
   });
 
+  it("advertises the real manage_creator_persona input schema", async () => {
+    const { client, close } = await connect();
+    try {
+      const { tools } = await client.listTools();
+      const persona = tools.find((tool) => tool.name === "manage_creator_persona");
+      expect(persona).toBeDefined();
+      const schema = persona?.inputSchema as {
+        type?: string;
+        properties?: Record<string, { enum?: string[] }>;
+        required?: string[];
+      };
+      expect(schema.type).toBe("object");
+      expect(Object.keys(schema.properties ?? {}).sort()).toEqual([
+        "operation",
+        "patch",
+        "persona",
+      ]);
+      expect(schema.properties?.operation?.enum).toEqual(["get", "set", "merge"]);
+      expect(schema.required ?? []).toContain("operation");
+    } finally {
+      await close();
+    }
+  });
+
   it("calls audit_social_post and returns structured content", async () => {
     const { client, close } = await connect();
     try {

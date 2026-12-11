@@ -15,6 +15,7 @@ import {
   findAll,
   findAllLiteral,
   hasReadableContent,
+  isNegatedInClause,
   percent,
   sentenceCount,
   wordCount,
@@ -274,7 +275,7 @@ const ENGAGEMENT_BAIT =
   /\b(?:comment (?:yes|below)|follow for more|retweet if|repost if|like if|agree\?|drop a comment|link in bio|dm me|check out my|support my)\b/giu;
 
 const HN_SIGNUP_WALL =
-  /\b(?:sign ?up|signup|waitlist|request access|book a demo|create an account|join the beta)\b/giu;
+  /\b(?:sign ?up|signup|waitlist|wait list|request access|book a demo|request a demo|demo request|create an account|account|join the beta|email gate)\b/giu;
 
 const AFFILIATE_PATTERN = /\b(?:affiliate|sponsored|referral code|paid partnership)\b/giu;
 
@@ -534,7 +535,9 @@ export function auditSocialPost(input: AuditInput): AuditResult {
     }
   }
 
-  const salesy = findAll(text, SALESY_TERMS);
+  const salesy = findAll(text, SALESY_TERMS).filter(
+    (match) => !isNegatedInClause(text, match.index),
+  );
   if (salesy.length >= config.salesyCriticalAt) {
     issues.push(
       issue(
@@ -801,6 +804,9 @@ export function auditSocialPost(input: AuditInput): AuditResult {
       );
     }
     for (const match of findAll(text, HN_SIGNUP_WALL)) {
+      if (isNegatedInClause(text, match.index)) {
+        continue;
+      }
       issues.push(
         issue(
           "hackernews.signup-wall",

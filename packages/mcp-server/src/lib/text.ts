@@ -112,3 +112,28 @@ export function dedupeOverlaps<T extends { index: number; length: number }>(matc
 export function percent(count: number, total: number): number {
   return total <= 0 ? 0 : count / total;
 }
+
+const NEGATION_WORDS =
+  /\b(?:no|not|without|zero|never|isn['’]?t|aren['’]?t|wasn['’]?t|weren['’]?t|doesn['’]?t|don['’]?t|didn['’]?t|won['’]?t|cannot|can['’]?t|ain['’]?t)\b/iu;
+
+/** Clause breaks stop a negation from leaking into the next claim ("No waitlist, but sign up"). */
+const CLAUSE_BOUNDARY =
+  /[.!?。！？,;:–—\n]|\b(?:but|yet|however|although|though|whereas)\b/giu;
+
+/**
+ * True when a negation word sits in the same clause as the match, within `maxWindow`
+ * characters before it. Used for "no signup wall" versus "sign up to try it".
+ */
+export function isNegatedInClause(text: string, index: number, maxWindow = 40): boolean {
+  if (index <= 0) {
+    return false;
+  }
+  const window = text.slice(Math.max(0, index - maxWindow), index);
+  let scoped = window;
+  for (const boundary of window.matchAll(CLAUSE_BOUNDARY)) {
+    if (boundary.index !== undefined) {
+      scoped = window.slice(boundary.index + boundary[0].length);
+    }
+  }
+  return NEGATION_WORDS.test(scoped);
+}

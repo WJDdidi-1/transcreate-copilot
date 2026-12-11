@@ -216,6 +216,24 @@ export const personaInputSchema = z.discriminatedUnion("operation", [
 
 export type PersonaInput = z.infer<typeof personaInputSchema>;
 
+/**
+ * Schema advertised through `tools/list`. The MCP SDK serialises a zod object into JSON Schema,
+ * but a discriminated union normalises to an empty object and hides every parameter from clients.
+ * This flat object carries the real fields; `manageCreatorPersona` still validates the exact
+ * get/set/merge contract with `personaInputSchema` before touching the file.
+ */
+export const personaToolInputSchema = z.object({
+  operation: z
+    .enum(["get", "set", "merge"])
+    .describe("get reads the persona, set replaces it, merge deep-merges a patch into it."),
+  persona: personaSchema
+    .optional()
+    .describe("Required for set: the full CreatorPersona to store."),
+  patch: personaPatchSchema
+    .optional()
+    .describe("Required for merge: persona fields to deep-merge into the current file."),
+});
+
 export const personaResultSchema = z.object({
   operation: z.enum(["get", "set", "merge"]),
   path: z.string().min(1),

@@ -1,5 +1,7 @@
 # TransCreate Copilot
 
+[![npm version](https://img.shields.io/npm/v/transcreate-mcp-server.svg)](https://www.npmjs.com/package/transcreate-mcp-server)
+
 **跨文化改写（transcreation）+ 社区雷区规避 —— 面向独立开发者和创作者的开源 Skill 与 stdio MCP
 Server。不调用外部 LLM API，不需要 API Key，没有后端。**
 
@@ -116,13 +118,10 @@ pnpm -r typecheck && pnpm -r test && pnpm -r build
 
 ## 运行 MCP Server
 
-### 方式 A：npx 一行命令（推荐，发布后可用）
+### 方式 A：npx 一行命令（推荐）
 
-零配置路径。不用 clone、不用构建、不需要 Key。npx 会从 npm 下载
-`transcreate-mcp-server` 并启动 stdio server。
-
-> **发布后可用：** 这条路径需要 `transcreate-mcp-server@0.2.2` 已发布到 npm。正式发布前请使用
-> 方式 B。
+零配置路径。不用 clone、不用构建、不需要 Key。`npx -y transcreate-mcp-server` 会直接从 npm
+获取已发布的包并启动 stdio server。
 
 **Claude Code**
 
@@ -163,7 +162,7 @@ claude mcp add transcreate -- npx -y transcreate-mcp-server
 
 ### 方式 B：本地源码构建
 
-开发时或 npm 发布前使用。直接运行构建产物 `dist/bin.js`。
+开发时或希望运行自己的构建产物时使用。直接运行 `dist/bin.js`。
 
 ```sh
 pnpm install
@@ -406,7 +405,7 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **269 个测试**（core 119、MCP server 65、quota router 30、growth agent 55；Skill 只有
+往返。当前共 **273 个测试**（core 119、MCP server 69、quota router 30、growth agent 55；Skill 只有
 Markdown，无运行时测试）。
 
 ## 为什么归档扩展
@@ -419,12 +418,12 @@ typecheck、不测试、不构建。
 ## 发布清单
 
 - [ ] Node 22 和 Node 24 上 `pnpm -r typecheck && pnpm -r test && pnpm -r build` 全绿。
-- [ ] 打 `v0.2.2` tag，发布说明中明确扩展已归档。
+- [ ] 打 `v0.2.3` tag，发布说明中明确扩展已归档。
 - [ ] 在干净机器上验证 `npx -y transcreate-mcp-server` 以及 OpenCode/Cursor 配置。
 - [ ] 录一个 30 秒 demo：中文草稿 → 普通翻译 → 审计失败 → 原生改写 → 审计通过。
 - [ ] 加 GitHub topics：`mcp`、`model-context-protocol`、`agent-skill`、`transcreation`、
       `reddit`、`hacker-news`、`developer-marketing`。
-- [ ] 把 `transcreate-mcp-server@0.2.2` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
+- [ ] 把 `transcreate-mcp-server@0.2.3` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
       `npm pack` 已做过冒烟测试），并确认 npx 握手。
 - [ ] 添加 issue 模板和一个 `good first issue`（新增平台规则）。
 - [ ] 用这个工具审计本仓库自己的发布文案，并公开审计结果。
@@ -434,4 +433,4 @@ typecheck、不测试、不构建。
 
 ## License
 
-MIT。见 [CONTRIBUTING.md](./CONTRIBUTING.md) 和 [PRIVACY.md](./PRIVACY.md)。
+MIT。见 [CONTRIBUTING.md](./CONTRIBUTING.md)、[PRIVACY.md](./PRIVACY.md) 和 [SECURITY.md](./SECURITY.md)。

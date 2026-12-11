@@ -1,3 +1,98 @@
+# TransCreate Copilot v0.2.3 — persona schema, negation-aware signup rule, security policy
+
+Patch release for the deterministic MCP server. No tool was added or removed. The fixes come from
+self-testing the published package against real client calls and real Show HN copy.
+
+## What changed
+
+1. **`manage_creator_persona` now advertises its real input schema.** The tool used to register a
+   zod discriminated union directly, which the MCP SDK serialised to
+   `{"type":"object","properties":{}}`; clients saw no parameters. `tools/list` now returns a flat
+   object with an `operation` enum (`get`, `set`, `merge`), an optional full `persona` object, and an
+   optional `patch` object with the real fields. Execution still validates the strict get/set/merge
+   contract with the discriminated union, and runtime behavior is unchanged: atomic writes, `0600`
+   permissions, `TRANSCREATE_HOME` override, and the unremovable “never fabricate facts” constraint.
+2. **The HN signup-wall rule understands negation.** `audit_social_post` no longer treats
+   “No signup wall, no waitlist, no account” as a gate. A clause-scoped window (up to 40 characters
+   before the keyword, stopped by punctuation and words such as `but`/`yet`) suppresses a match when
+   `no`, `not`, `without`, `zero`, `never`, `isn't`, or `doesn't` appears in the same clause. The same
+   filter applies to sales-pressure terms, so a negated gate is not scored as an ad. Real gates
+   (“Sign up to try it”, “Join the waitlist”, “Request a demo”) still return
+   `hackernews.signup-wall` as critical, and “No waitlist, but you must sign up…” still fails on the
+   unnegated gate.
+3. **New `SECURITY.md`.** Supported versions (`0.2.x`), private reporting through a GitHub security
+   advisory, the no-server/no-key/no-LLM design, local persona storage, response expectations, and a
+   warning not to paste API keys into issues. Prompt injection inside audited text is treated as
+   data, not instructions.
+4. **Docs match the npm release.** Both READMEs carry an npm version badge, Way A now states that
+   `npx -y transcreate-mcp-server` works today instead of “once published”, and Way B remains the
+   local source build. All packages and current-version references are `0.2.3`; `serverInfo` reads
+   the version from `package.json`.
+
+## Before and after
+
+Negated Show HN copy (was a false positive):
+
+```text
+Show HN: A tiny static site generator for notes
+
+No signup wall, no waitlist, no account. The demo is the repo itself.
+```
+
+- v0.2.2: 45/100, fail — 3 critical: two `hackernews.signup-wall` hits and `platform.salesy-ratio`.
+- v0.2.3: 100/100, pass — no issues.
+
+Real gates still fail as critical:
+
+| Copy | v0.2.3 |
+| --- | --- |
+| `Show HN: A launch checker. Sign up to try it.` | 62/100, fail — `hackernews.signup-wall` critical |
+| `Show HN: A launch checker. Join the waitlist.` | 64/100, fail — `hackernews.signup-wall` critical |
+| `Show HN: A launch checker. Request a demo.` | 87/100, fail — `hackernews.signup-wall` critical |
+| `Show HN: A notes tool. No waitlist, but you must sign up to see the demo.` | 77/100, fail — `hackernews.signup-wall` critical on the unnegated gate |
+
+## Install
+
+Way A — npx, available now:
+
+```sh
+claude mcp add transcreate -- npx -y transcreate-mcp-server
+```
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "transcreate": { "type": "local", "command": ["npx", "-y", "transcreate-mcp-server"] }
+    }
+  }
+}
+```
+
+Cursor uses the same idea with `"command": "npx"` and `"args": ["-y", "transcreate-mcp-server"]`.
+
+Way B — local source build:
+
+```sh
+git clone https://github.com/WJDdidi-1/transcreate-copilot
+cd transcreate-copilot && pnpm install && pnpm -r build
+claude mcp add transcreate -- node "$PWD/packages/mcp-server/dist/bin.js"
+```
+
+## Verification
+
+```sh
+pnpm -r typecheck && pnpm -r test && pnpm -r build
+```
+
+The suite grows to core 119, MCP server 69, quota router 30, growth agent 55 (273 total). New MCP
+tests cover the advertised persona schema (`operation` enum plus `persona` and `patch` properties),
+the negated Show HN copy above, each real gate, and the mixed negated-then-real case.
+`packages/mcp-server/dist/bin.js` is rebuilt: the stdio handshake reports `serverInfo.version`
+`0.2.3` and `tools/list` returns the full persona schema.
+
+---
+
 # TransCreate Copilot v0.2.2 — five rule-engine fixes from live testing
 
 Patch release for the deterministic engine. No tool was added or removed; `audit_social_post`,

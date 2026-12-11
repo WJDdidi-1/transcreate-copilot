@@ -107,6 +107,43 @@ describe("audit_social_post", () => {
     expect(format.issues.some((issue) => issue.ruleId === "hackernews.show-hn-format")).toBe(true);
   });
 
+  it("does not flag negated signup walls in Show HN copy", () => {
+    const copy = `Show HN: A tiny static site generator for notes
+
+No signup wall, no waitlist, no account. The demo is the repo itself.`;
+    const result = auditSocialPost({ text: copy, platform: "hackernews" });
+    expect(result.issues.filter((issue) => issue.severity === "critical")).toEqual([]);
+    expect(result.issues.some((issue) => issue.ruleId === "hackernews.signup-wall")).toBe(false);
+    expect(result.pass).toBe(true);
+  });
+
+  it("still flags each real signup gate on Show HN", () => {
+    for (const gate of [
+      "Show HN: A launch checker. Sign up to try it.",
+      "Show HN: A launch checker. Join the waitlist.",
+      "Show HN: A launch checker. Request a demo.",
+    ]) {
+      const result = auditSocialPost({ text: gate, platform: "hackernews" });
+      const critical = result.issues.filter(
+        (issue) => issue.ruleId === "hackernews.signup-wall" && issue.severity === "critical",
+      );
+      expect(critical.length, gate).toBeGreaterThan(0);
+      expect(result.pass).toBe(false);
+    }
+  });
+
+  it("keeps an unnegated gate after a negated one as critical", () => {
+    const result = auditSocialPost({
+      text: "Show HN: A notes tool. No waitlist, but you must sign up to see the demo.",
+      platform: "hackernews",
+    });
+    const critical = result.issues.filter(
+      (issue) => issue.ruleId === "hackernews.signup-wall" && issue.severity === "critical",
+    );
+    expect(critical.length).toBeGreaterThan(0);
+    expect(result.pass).toBe(false);
+  });
+
   it("flags X hashtag walls and Product Hunt vote pods", () => {
     const x = auditSocialPost({ text: "Ship it #ai #saas #startup #buildinpublic", platform: "x" });
     expect(x.issues.some((issue) => issue.ruleId === "x.hashtag-wall")).toBe(true);

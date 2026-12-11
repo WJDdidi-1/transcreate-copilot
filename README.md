@@ -1,5 +1,7 @@
 # TransCreate Copilot
 
+[![npm version](https://img.shields.io/npm/v/transcreate-mcp-server.svg)](https://www.npmjs.com/package/transcreate-mcp-server)
+
 **Cross-cultural transcreation + community-landmine avoidance — a Skill and a stdio MCP server for
 indie developers and creators. No external LLM API, no key, no server.**
 
@@ -120,13 +122,10 @@ if a real directory is already there, it moves it to `transcreate-social.backup.
 
 ## Run the MCP server
 
-### Way A: npx one-liner (recommended, once published)
+### Way A: npx one-liner (recommended)
 
-The zero-config path. No clone, no build, no key. It downloads
-`transcreate-mcp-server` from npm and starts the stdio server.
-
-> **Once published:** this path needs `transcreate-mcp-server@0.2.2` to be on npm. Before the
-> release is published, use Way B.
+The zero-config path. No clone, no build, no key. `npx -y transcreate-mcp-server` fetches the
+published package from npm and starts the stdio server today.
 
 **Claude Code**
 
@@ -167,7 +166,8 @@ Or copy the `mcpServers` block from
 
 ### Way B: local source build
 
-Use this while developing or before the npm release. It runs the built `dist/bin.js` directly.
+Use this while developing or when you prefer to run your own build. It runs the built `dist/bin.js`
+directly.
 
 ```sh
 pnpm install
@@ -417,7 +417,7 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **269 tests** (core 119, MCP server 65, quota router 30, growth agent 55; the Skill
+Current suite: **273 tests** (core 119, MCP server 69, quota router 30, growth agent 55; the Skill
 is prose-only).
 
 ## Why the extension was archived
@@ -431,13 +431,13 @@ for history and is not installed, typechecked, tested, or built.
 ## Launch checklist
 
 - [ ] `pnpm -r typecheck && pnpm -r test && pnpm -r build` green on Node 22 and Node 24.
-- [ ] Tag `v0.2.2` and publish release notes that mark the extension archived.
+- [ ] Tag `v0.2.3` and publish release notes that mark the extension archived.
 - [ ] Verify `npx -y transcreate-mcp-server` and the OpenCode/Cursor configs on a clean machine.
 - [ ] Record a 30-second demo: Chinese draft → ordinary translation → audit fail → native rewrite →
       audit pass.
 - [ ] Add GitHub topics: `mcp`, `model-context-protocol`, `agent-skill`, `transcreation`,
       `reddit`, `hacker-news`, `developer-marketing`.
-- [ ] Publish `transcreate-mcp-server@0.2.2` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
+- [ ] Publish `transcreate-mcp-server@0.2.3` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
       `npm pack` has been smoke-tested) and confirm the npx handshake.
 - [ ] Add issue templates and a `good first issue` for new platform rules.
 - [ ] Run the tool on this repository's own launch post and publish the audit result.
@@ -447,4 +447,4 @@ for history and is not installed, typechecked, tested, or built.
 
 ## License
 
-MIT. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [PRIVACY.md](./PRIVACY.md).
+MIT. See [CONTRIBUTING.md](./CONTRIBUTING.md), [PRIVACY.md](./PRIVACY.md), and [SECURITY.md](./SECURITY.md).
