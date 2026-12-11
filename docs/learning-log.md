@@ -86,6 +86,9 @@ whenever the CLI, install flow, or score output changes.
 ## Rule-improvement backlog
 
 - Negation-aware matching for every keyword rule, not only the Show HN signup wall.
+- Extend the quoted-example exemption to translationese rules: an article that *describes* bad
+  patterns ("paired connectors", "in today's fast-paced world") currently loses ~28 points even
+  when the phrases are quoted or in backticks. The cliché scan already exempts them.
 - First-class V2EX and 小红书 rules if their campaigns produce feedback.
 - Coverage report in CI and an npm-tarball smoke job.
 - More HN title patterns from real `Show HN:` examples (without copying anyone's post).
