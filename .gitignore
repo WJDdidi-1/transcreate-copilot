@@ -23,6 +23,13 @@ coverage/
 .orca/inbox/*
 !.orca/inbox/.gitkeep
 
+# Cross-tab handoff bus: the directories, .gitkeep and README are tracked;
+# runtime task files and claim temp files are not.
+.orca/handoff/to-*/*.md
+.orca/handoff/archive/*.md
+.orca/handoff/**/*.tmp
+.orca/handoff/**/.*.claim.tmp
+
 # Generated ONNX runtime assets for the archived extension (never committed)
 /archive/extension/public/onnx/
 

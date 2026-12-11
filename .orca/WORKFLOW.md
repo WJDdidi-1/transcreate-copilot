@@ -270,6 +270,9 @@ gate.
 | `.orca/usage-log.jsonl` | no | Append-only local history. |
 | `.orca/review-prompt.md` | no | Generated per review. |
 | `.orca/inbox/*.md` | no (folder tracked via `.gitkeep`) | Local fix queue. |
+| `.orca/handoff/README.md` | yes | The cross-tab handoff protocol. |
+| `.orca/handoff/{to-antigravity,to-opencode,to-zcode,archive}/.gitkeep` | yes | Queue directories survive a clone. |
+| `.orca/handoff/to-*/*.md`, `.orca/handoff/archive/*.md` | no | Runtime tasks, machine-specific. |
 | `.env` | no | Credentials. Only `.env.example` is tracked. |
 | `campaigns/**` | yes | Real launch copy, no fabricated metrics. |
 
@@ -295,3 +298,101 @@ nothing is not a lesson.
 
 Quota guard: if `.orca/quota-state.json` says OpenCode Go is above 80% (5h) or 85% (30d), run the
 review as a read-only static pass and defer code changes to the next window.
+
+## 9. Cross-tab handoff bus
+
+Orca runs several agent tabs on this one worktree: **OpenCode Chat**, **Antigravity Chat** (Gemini 4
+Hydrogen and Claude/GPT), **ZCode**, **DeepSeek Harness**, **Cursor**, **Codex**. They do not share a
+context window, so work moves between them as files. The bus is **local files only**: no daemon, no
+socket, no network call. An agent reads a directory, writes a file, and renames it.
+
+Full protocol: [`.orca/handoff/README.md`](./handoff/README.md).
+
+```
+.orca/handoff/
+├── README.md          tracked — protocol
+├── to-antigravity/    copywriting, architecture/security review
+├── to-opencode/       coding, tests, CI, Git/PR, audit, publishing
+├── to-zcode/          burst compute only
+└── archive/           verified and finished tasks (audit trail)
+```
+
+Runtime task files are git-ignored (`.gitignore`: `.orca/handoff/to-*/*.md`,
+`.orca/handoff/archive/*.md`); the directories, their `.gitkeep`, and the README are tracked.
+
+### 9.1 First action rule
+
+Every agent tab — on **any** incoming message and on every scheduled inspection — first scans the
+queue addressed to its agent/model, claims the oldest `pending` task, and processes it **before**
+anything else. OpenCode reads `to-opencode/`, Antigravity reads `to-antigravity/`, ZCode reads
+`to-zcode/`. A task is not "background work"; it outranks the message that woke the tab.
+
+### 9.2 Task file and lifecycle
+
+Filename `<UTC yyyymmddThhmmss>-<short-id>.md`; Markdown with YAML frontmatter containing exactly
+`id`, `from_agent`, `target_agent`, `preferred_model`, `task_type`, `context_files`, `output_path`,
+`status`, plus optional `priority`, `created_at`, `claimed_by`, `claimed_at`, `completed_at`,
+`notes`. Body sections: `## Goal`, `## Context`, `## Acceptance`, `## Output`.
+
+1. Sender writes the task into the target queue with `status: pending`.
+2. Receiver claims the oldest pending task **atomically**: write the updated content to
+   `.<name>.claim.tmp` in the same directory, then `rename(2)` it over the original path. Rename is
+   atomic, so two tabs racing produce exactly one winner; the loser moves to the next file. Never
+   rewrite the task in place.
+3. Receiver writes the deliverable to `output_path`, sets `status: completed` and `completed_at`,
+   and moves the file to `to-opencode/`.
+4. OpenCode verifies the deliverable (copy must clear `audit_social_post` at score >= 85 with
+   `pass: true`), then moves the task to `archive/`. A failed check reopens it as `status: blocked`
+   with the failing criterion in `notes` and returns it to the worker's queue.
+
+`status` is one of `pending | claimed | completed | blocked`. A blocked task stays visible; silently
+dropping work is not allowed.
+
+### 9.3 Division of labour
+
+| Agent | Owns |
+| --- | --- |
+| OpenCode | coding, tests, CI, Git/PR, `audit_social_post`, publishing, archiving verified tasks |
+| Antigravity | outbound copy on **Gemini 4 Hydrogen**; architecture and security review on **Claude/GPT** |
+| ZCode | burst compute backup only |
+| Codex | avoid while its 5h window is exhausted |
+
+`preferred_model` values: `Gemini 4 Hydrogen` (copy), `Claude/GPT` (architecture/security review),
+`opencode-go` (coding), `zcode-max` (burst), `local-static-fallback` (zero-cost static pass). "Gemini
+Hydrogen" is the owner's label for the Antigravity Gemini tab; where the provider exposes a concrete
+id, the receiver resolves it — the handoff file records the label, not a secret or a provider token.
+
+### 9.4 Quota-aware dispatch
+
+Snapshot 2026-12-11, for orientation only. Read the live values from the owner's dashboards or
+`.orca/quota-state.json` (git-ignored, `pnpm quota:update`, 24h freshness) before dispatching. The
+table is a snapshot, not a promise.
+
+| Pool | Snapshot | Dispatch rule |
+| --- | --- | --- |
+| Codex | 5h 100% | Avoid while exhausted. |
+| OpenCode | 12% 5h / 24% weekly | Routine builds, coding, Git, CI. |
+| Antigravity Gemini | 5h 0% | Copy, transcreation, replies. |
+| Antigravity Claude/GPT | 5h 0% | High-value review that blocks a merge. |
+| ZCode Max | — | Burst only while OpenCode 5h > 85%, ZCode weekly < 75% and 5h < 60%. |
+
+Hard thresholds and fallbacks stay in §1 and `.orca/routing.json`; the bus never hardcodes a key.
+
+### 9.5 Headless CLI shortcut
+
+Before queuing, check `command -v claude codex gemini`. If a suitable non-interactive CLI exists
+(`claude -p "<prompt>"`, `codex exec "<prompt>"`, `gemini -p "<prompt>"`) and its quota is healthy,
+the sender may call it directly, record the result, and archive the task as `completed`. Otherwise
+use the queue. On a machine with none installed, every handoff goes through the queue — a normal
+state, not an error.
+
+### 9.6 Inspecting the bus
+
+```sh
+pnpm handoff:status          # per-queue counts, oldest pending age, ids/models/status
+pnpm handoff:status --json
+```
+
+Exit code `1` only when a task file is malformed (bad frontmatter, missing required field, unknown
+`status`/`task_type`, `target_agent` that does not match its queue). Empty queues exit `0`, so the
+command is CI-safe. The script also prints which headless CLIs are on `PATH` without executing them.

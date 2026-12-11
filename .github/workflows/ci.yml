@@ -35,3 +35,6 @@ jobs:
 
       - name: Build
         run: pnpm -r build
+
+      - name: Handoff bus status
+        run: pnpm handoff:status

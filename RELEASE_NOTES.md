@@ -34,12 +34,21 @@ Internal automation release. The published MCP server tools are unchanged.
    Smithery needs no build. Documented in both READMEs.
 7. **`.env.example`** documents the Dev.to key link and the Bluesky handle + app password, noting
    that an app password is not the account password.
+8. **Cross-tab handoff bus.** `.orca/handoff/` adds local-file queues (`to-antigravity`,
+   `to-opencode`, `to-zcode`, `archive`) so the Orca agent tabs hand work to each other without a
+   daemon or network hop. The protocol is `.orca/handoff/README.md`: fixed frontmatter, atomic claims
+   by same-directory `rename(2)`, deliverables at `output_path`, and a verify-then-archive step in
+   OpenCode. `pnpm handoff:status` prints per-queue counts, the oldest pending age, and malformed
+   tasks, and lists headless CLI availability without running them. Rules are written into
+   `.orca/WORKFLOW.md` §9, `AGENTS.md`, and `CLAUDE.md`.
 
 ## Verification
 
 `pnpm -r typecheck && pnpm -r test && pnpm -r build` pass. New tests cover the drafting route and
 70% guard, Dev.to publish/list/reply/validation/dry-run, the full Bluesky session/post/thread/
-notification/reply/401 path, feedback-loop wiring, and the status report.
+notification/reply/401 path, feedback-loop wiring, and the status report. `pnpm handoff:status`
+exits `0` on empty queues and on well-formed tasks, and exits `1` only for malformed task files
+(verified with temporary samples; frontmatter parsing has no new dependency).
 
 # TransCreate Copilot v0.2.3 — persona schema, negation-aware signup rule, security policy
 

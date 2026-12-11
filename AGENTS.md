@@ -21,6 +21,35 @@ highest-value action, execute, verify, report. Never present option lists or ask
 When the loop is green, send a short result brief: what changed, verification data, live links. See
 `.orca/WORKFLOW.md` for the full operating loop, including the T1/T2/T3 routing table.
 
+## Cross-tab handoff bus (Orca)
+
+Orca opens several agent tabs on this one worktree: `OpenCode Chat`, `Antigravity Chat` (Gemini 4
+Hydrogen and Claude/GPT), `ZCode`, `DeepSeek Harness`, `Cursor`, `Codex`. They do not share context,
+so work moves between them as local files under `.orca/handoff/`. Protocol:
+[`.orca/handoff/README.md`](.orca/handoff/README.md); operating rules: `.orca/WORKFLOW.md` §9.
+
+**First action rule.** On any incoming message or scheduled inspection, before anything else, scan
+`.orca/handoff/` for tasks addressed to your agent/model, claim the oldest `pending` one atomically
+(write `.<name>.claim.tmp`, then rename over the task, setting `status: claimed`, `claimed_by`,
+`claimed_at`), and process it before new work. OpenCode reads `to-opencode/`, Antigravity reads
+`to-antigravity/`, ZCode reads `to-zcode/`. When finished, write the deliverable to `output_path`,
+set `status: completed`, and move the task to `to-opencode/`; OpenCode verifies and archives it.
+
+**Division of labour.** OpenCode: coding, tests, CI, Git/PR, `audit_social_post`, publishing,
+archiving. Antigravity: outbound copy with `Gemini 4 Hydrogen`; architecture/security review with
+`Claude/GPT`. ZCode: burst compute only, never routine work.
+
+**Quota snapshot (2026-12-11, not a promise).** Codex 5h 100% → avoid. OpenCode 12%/24% → routine
+builds. Antigravity Gemini 5h 0% and Claude/GPT 5h 0% → copy and high-value review. Re-read the live
+dashboards or `.orca/quota-state.json` before dispatching.
+
+**Headless shortcut.** Check `command -v claude codex gemini`. If a non-interactive CLI exists
+(`claude -p`, `codex exec`, `gemini -p`) and its quota is healthy, the sender may call it directly
+and record the result; otherwise queue the task. `pnpm handoff:status` lists availability without
+executing anything.
+
+The bus is local files only: no daemon, no socket, no network.
+
 ## Outbound drafting chain (required)
 
 Every outbound draft — post, article, or reply — follows this order. Do not skip a step and do not
@@ -67,6 +96,7 @@ pnpm install
 pnpm -r typecheck && pnpm -r test && pnpm -r build
 node scripts/demo-audit.mjs   # terminal demo used by docs/demo.gif
 vhs docs/demo.tape            # re-record the demo
+pnpm handoff:status           # cross-tab handoff queues and headless CLI availability
 ```
 
 Never commit secrets, `.env`, build output, or `node_modules`.

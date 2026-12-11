@@ -21,6 +21,7 @@
     "growth:poll": "pnpm --silent run growth:build && node --env-file-if-exists=.env packages/growth-agent/dist/cli/poll.js",
     "growth:status": "pnpm --silent run growth:build && node --env-file-if-exists=.env packages/growth-agent/dist/cli/status.js",
     "review": "./scripts/multi-model-review.sh",
-    "deai:scan": "pnpm --filter @transcreate/core build && node scripts/deai-scan.mjs"
+    "deai:scan": "pnpm --filter @transcreate/core build && node scripts/deai-scan.mjs",
+    "handoff:status": "node scripts/handoff-status.mjs"
   }
 }

@@ -3,6 +3,27 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-11 — cross-tab handoff bus
+
+**Chat tabs are separate contexts, not separate processes.** Orca keeps several agents on one
+worktree, but nothing they type reaches another tab. A shared file with a deterministic name and
+frontmatter is the only handoff both sides can trust after a restart. Lesson: put the protocol in
+the repo (`.orca/handoff/README.md`), not in a prompt that each tab would have to remember.
+
+**Atomic claim needs a rename, not a write.** Editing the task file in place lets two tabs both see
+`pending` and both claim it. Writing `.<name>.claim.tmp` in the same directory and renaming over the
+original is the smallest primitive that gives one winner, and it costs no lock file. Lesson: keep the
+temp file in the same directory, otherwise the rename is not atomic across filesystems.
+
+**Frontmatter parsers should reject, not guess.** A scalar `context_files: path.md` looks harmless
+but breaks a receiver that iterates the field. The status script reports it as malformed and exits
+non-zero, so the sender fixes the file instead of the receiver silently handling one path. Lesson:
+validate the container type, and keep "malformed" separate from "warning".
+
+**A filename timestamp is not a created_at.** The first version packed `YYYY` as two digits and
+reported a four-hour-old task as 2191 days old. Lesson: parse the documented format exactly
+(`YYYYMMDDThhmmss`), and fall back to `created_at` before mtime.
+
 ## 2026-12-11 — drafting route and new connectors
 
 **A requested model name is not a model id.** The task asked for "Gemini Hydrogen"; the session
