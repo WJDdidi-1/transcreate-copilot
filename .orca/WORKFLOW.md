@@ -269,6 +269,9 @@ gate.
 - **Daily 09:30 — Daily growth poll.** Runs `pnpm growth:poll`, drafts replies under the 85 gate,
   files `[Auto-Feedback]` issues, and reports only when something happened.
 - **Monday 10:00 — Weekly review.** Runs §8 end to end and appends to `docs/learning-log.md`.
+- **Every 6 hours — Antigravity handoff scan.** The `Antigravity handoff scan` automation reads
+  `.orca/handoff/to-antigravity/`, claims the oldest pending task, executes it, and moves it to
+  `to-opencode/` for verification.
 
 ## 6. GitHub settings required for auto-merge
 

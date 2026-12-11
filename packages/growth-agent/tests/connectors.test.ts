@@ -8,6 +8,7 @@ import {
   postTweet,
   publishDevtoArticle,
   submitRedditPost,
+  updateDevtoArticle,
 } from "../src";
 import type { FetchLike } from "../src";
 
@@ -188,6 +189,54 @@ describe("Dev.to connector", () => {
     expect(body.article.title).toBe("Title");
     expect(body.article.body_markdown).toBe("Body");
     expect(body.article.published).toBe(false);
+  });
+
+  it("updates an existing article with PUT and the api-key header", async () => {
+    const { fetchImpl, calls } = mockFetch([
+      { body: { id: 5237347, url: "https://dev.to/u/slug", title: "New title" } },
+    ]);
+    const result = await updateDevtoArticle(
+      { apiKey: "dev-key" },
+      5237347,
+      { title: "New title", bodyMarkdown: "New body", tags: ["mcp"], published: true },
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(calls[0]?.url).toBe("https://dev.to/api/articles/5237347");
+    expect(calls[0]?.init.method).toBe("PUT");
+    expect(new Headers(calls[0]?.init.headers).get("api-key")).toBe("dev-key");
+    const body = JSON.parse(String(calls[0]?.init.body)) as {
+      article: { title: string; body_markdown: string; published: boolean };
+    };
+    expect(body.article.title).toBe("New title");
+    expect(body.article.body_markdown).toBe("New body");
+    expect(body.article.published).toBe(true);
+  });
+
+  it("does not call Dev.to when an update is a dry run", async () => {
+    const { fetchImpl, calls } = mockFetch([]);
+    const result = await updateDevtoArticle(
+      { apiKey: "k" },
+      "5237347",
+      { title: "T", bodyMarkdown: "B" },
+      { dryRun: true, fetchImpl },
+    );
+    expect(result.ok).toBe(true);
+    expect(result.dryRun).toBe(true);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects a Dev.to update without an api key or a numeric id", async () => {
+    const missing = await updateDevtoArticle({ apiKey: "" }, "5237347", {
+      title: "T",
+      bodyMarkdown: "B",
+    });
+    expect(missing.ok).toBe(false);
+    const invalid = await updateDevtoArticle({ apiKey: "k" }, "not-a-number", {
+      title: "T",
+      bodyMarkdown: "B",
+    });
+    expect(invalid.ok).toBe(false);
   });
 
   it("fetches a threaded comment list and flattens replies with parents", async () => {

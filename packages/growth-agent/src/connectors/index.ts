@@ -21,7 +21,7 @@ export type {
 export { AUTO_FEEDBACK_LABEL, commentOnGithubIssue, createGithubIssue, pollGithubDiscussions, pollGithubIssues } from "./github.js";
 export type { CreateIssueInput, GithubDiscussion, GithubIssue } from "./github.js";
 
-export { fetchDevtoComments, pollDevtoComments, postDevtoComment, publishDevtoArticle } from "./devto.js";
+export { fetchDevtoComments, pollDevtoComments, postDevtoComment, publishDevtoArticle, updateDevtoArticle } from "./devto.js";
 export type {
   DevtoArticleInput,
   DevtoComment,

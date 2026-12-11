@@ -85,6 +85,79 @@ export async function publishDevtoArticle(
   };
 }
 
+/**
+ * Update an existing Dev.to article.
+ * Endpoint: `PUT https://dev.to/api/articles/:id` with the same `article`
+ * envelope as publishing. Returns the refreshed id, url and title.
+ */
+export async function updateDevtoArticle(
+  config: DevtoConfig,
+  articleId: string | number,
+  article: DevtoArticleInput,
+  options: DevtoOptions = {},
+): Promise<ConnectorResult<PublishedArticle>> {
+  if (!config.apiKey) {
+    return missingCredentials("Dev.to");
+  }
+  const normalizedId = normalizeArticleId(articleId);
+  if (!normalizedId) {
+    return {
+      ok: false,
+      dryRun: options.dryRun ?? false,
+      error: {
+        code: "INVALID_INPUT",
+        message: `Dev.to update needs a numeric article id, got "${articleId}".`,
+      },
+    };
+  }
+  if (article.title.trim().length === 0 || article.bodyMarkdown.trim().length === 0) {
+    return {
+      ok: false,
+      dryRun: options.dryRun ?? false,
+      error: { code: "INVALID_INPUT", message: "Dev.to article needs a title and body." },
+    };
+  }
+  if (options.dryRun) {
+    return {
+      ok: true,
+      dryRun: true,
+      data: { id: Number(normalizedId), url: "https://dev.to/dry-run", title: article.title },
+    };
+  }
+
+  const outcome = await requestJson<ArticleResponse>(
+    options.fetchImpl ?? fetch,
+    `${DEVTO_API}/articles/${normalizedId}`,
+    {
+      method: "PUT",
+      headers: { "api-key": config.apiKey },
+      body: JSON.stringify({
+        article: {
+          title: article.title,
+          body_markdown: article.bodyMarkdown,
+          published: article.published ?? true,
+          tags: article.tags,
+          description: article.description,
+          canonical_url: article.canonicalUrl,
+        },
+      }),
+    },
+  );
+  const result = fromHttp(outcome, false);
+  if (!result.ok) {
+    return result;
+  }
+  return {
+    ok: true,
+    dryRun: false,
+    data: {
+      id: result.data.id ?? Number(normalizedId),
+      url: result.data.url ?? "",
+      title: result.data.title ?? article.title,
+    },
+  };
+}
+
 export interface DevtoComment {
   id: string;
   author: string;
@@ -123,8 +196,8 @@ export interface PollDevtoOptions extends DevtoOptions {
   page?: number;
 }
 
-function normalizeArticleId(raw: string | undefined): string | null {
-  const trimmed = raw?.trim() ?? "";
+function normalizeArticleId(raw: string | number | undefined): string | null {
+  const trimmed = raw === undefined ? "" : String(raw).trim();
   if (!/^\d+$/.test(trimmed) || Number(trimmed) <= 0) {
     return null;
   }
