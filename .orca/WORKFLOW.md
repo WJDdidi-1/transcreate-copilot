@@ -269,9 +269,9 @@ gate.
 - **Daily 09:30 — Daily growth poll.** Runs `pnpm growth:poll`, drafts replies under the 85 gate,
   files `[Auto-Feedback]` issues, and reports only when something happened.
 - **Monday 10:00 — Weekly review.** Runs §8 end to end and appends to `docs/learning-log.md`.
-- **Every 6 hours — Antigravity handoff scan.** The `Antigravity handoff scan` automation reads
-  `.orca/handoff/to-antigravity/`, claims the oldest pending task, executes it, and moves it to
-  `to-opencode/` for verification.
+- **Daily 09:45 — Handoff dispatch.** Checks every queue and starts **at most one worker per
+  non-empty queue**; that session batches all pending tasks for the lane instead of opening a window
+  per task. Empty queues produce no window.
 
 ## 6. GitHub settings required for auto-merge
 
@@ -419,3 +419,20 @@ pnpm handoff:status --json
 Exit code `1` only when a task file is malformed (bad frontmatter, missing required field, unknown
 `status`/`task_type`, `target_agent` that does not match its queue). Empty queues exit `0`, so the
 command is CI-safe. The script also prints which headless CLIs are on `PATH` without executing them.
+
+## 10. Execution architecture (one lane, one window)
+
+The full roster is `.orca/agents/LANES.md`. The rules that keep the machine quiet:
+
+1. **Reuse before spawning.** Check `orca bot work list` and `orca worktree ps`; if a lane already
+   owns the work, send to it. `worker-start` is for isolation or a genuinely free parallel slot, not
+   for every task.
+2. **Batch, do not multiply.** A handoff lane processes every pending task in one session and loops
+   until its queue is empty. Never start one worker per task card.
+3. **One window per batch.** Close finished automation terminals and release settled workers; the
+   scheduled dispatch only opens a window when a queue is non-empty.
+4. **Route by task.** Routine work to OpenCode Go; copy to Antigravity Gemini 4 Hydrogen; architecture
+   and security to Antigravity Claude/GPT; bulk code, large test generation and long-context work to
+   ZCode GLM-5.4 max while its weekly window is below 75% and 5h below 60%.
+5. **State lives in files.** Handoff cards, items, commits and `docs/learning-log.md` are the durable
+   context; no chat is the source of truth.

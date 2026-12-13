@@ -69,6 +69,13 @@ Write the deliverable to `output_path`, set `status: completed` plus `completed_
 file to `to-opencode/` with a one-line summary appended under `## Result`.
 ```
 
+### Batch processing (required)
+
+A lane session processes **every** pending task in its queue, oldest first, and loops until the queue
+is empty. The scheduled `Handoff dispatch` starts at most one worker per non-empty queue; never one
+worker per task card. If a session is woken for one task and more are pending, it keeps going. When
+the queue is empty, the session stops; do not leave duplicate windows open.
+
 ### Frontmatter fields
 
 Required, exactly these eight:

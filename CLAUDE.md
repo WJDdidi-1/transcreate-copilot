@@ -40,3 +40,15 @@ pnpm handoff:status --json
 ```
 
 Malformed task files exit `1`; empty queues exit `0`.
+
+## Execution lanes (reuse, batch, one window)
+
+Full roster: `.orca/agents/LANES.md`.
+
+- Reuse a live lane before starting a worker; `worker-start` is for isolation or a free parallel slot.
+- Batch every pending handoff card into one session; never one worker per task.
+- One window per batch. The daily 09:45 `Handoff dispatch` starts at most one worker per non-empty
+  queue and stays silent when queues are empty.
+- Route by task: routine → OpenCode Go; copy → Antigravity Gemini 4 Hydrogen; architecture/security →
+  Antigravity Claude/GPT; bulk refactors, large test generation and long-context code → ZCode with
+  GLM-5.4 max while weekly < 75% and 5h < 60%.

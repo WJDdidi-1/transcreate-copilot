@@ -50,6 +50,23 @@ executing anything.
 
 The bus is local files only: no daemon, no socket, no network.
 
+## Execution lanes (reuse, batch, one window)
+
+The full roster is [`.orca/agents/LANES.md`](.orca/agents/LANES.md).
+
+- **Reuse before spawning.** Check `orca bot work list` and `orca worktree ps` first. If a live
+  worker or persistent tab already owns the work, send to it. `worker-start` is for isolation or a
+  genuinely free parallel slot, not for every task.
+- **Batch handoff tasks.** A lane processes every pending card in one session and loops until its
+  queue is empty. Never start one worker per task.
+- **One window per batch.** The scheduled `Handoff dispatch` (daily 09:45) starts at most one worker
+  per non-empty queue and stays silent when the queues are empty. Close finished automation terminals.
+- **Route by task.** Routine code → OpenCode Go. Copy → Antigravity Gemini 4 Hydrogen. Architecture
+  and security → Antigravity Claude/GPT. Bulk refactors, large test generation and long-context code
+  → **ZCode with GLM-5.4 max** (while weekly < 75% and 5h < 60%).
+- **State lives in files.** Handoff cards, items, commits and `docs/learning-log.md` are the durable
+  context, not any single chat.
+
 ## Outbound drafting chain (required)
 
 Every outbound draft — post, article, or reply — follows this order. Do not skip a step and do not
