@@ -105,7 +105,8 @@ are stripped. Nested maps are not supported and are reported as malformed — us
 | Outbound copy, transcreation, replies | `Gemini 4 Hydrogen` | Antigravity Chat tab model `gemini-4-hydrogen` (call target `antigravity/gemini-4-hydrogen`); it is the copy pool and its 5h quota is usually free. `opencode-go/gemini-4-argon` is only the fallback when Antigravity Gemini is at or above its 70% guard. |
 | Architecture and security review | `Claude/GPT` | Different model family from the author, and scarce quota is reserved for reviews that block a merge. |
 | Coding, tests, CI, Git, docs | `opencode-go` | Main execution pool. |
-| Burst compute | `zcode-max` | Weekly-protected; only when OpenCode is tapped out. |
+| Bulk code, large test generation, long-context work | `zcode-max` | ZCode tab runs **GLM-5.4 max** by default; weekly-protected, use while weekly < 75% and 5h < 60%. |
+| Burst compute | `zcode-max` | Same ZCode lane, only when OpenCode is tapped out. |
 | Zero-cost static pass | `local-static-fallback` | Deterministic rules, no model call. |
 
 Record the label the owner uses (`Gemini 4 Hydrogen`), even where the provider exposes a different id.

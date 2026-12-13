@@ -22,7 +22,8 @@ rule to `to-antigravity/` and `to-zcode/`.
 
 **Roles.** OpenCode: coding, tests, CI, Git/PR, `audit_social_post`, publishing, archiving verified
 tasks. Antigravity: outbound copy with `Gemini 4 Hydrogen` (`gemini-4-hydrogen` in the Antigravity
-Chat tab), architecture/security review with `Claude/GPT`. ZCode: burst compute only.
+Chat tab), architecture/security review with `Claude/GPT`. ZCode: bulk code, large test generation,
+long-context work and burst compute (GLM-5.4 max); never routine edits or copy.
 
 **Outbound drafting route.** `post_drafting` targets `antigravity/gemini-4-hydrogen` first. Only when
 the Antigravity Gemini h5 or weekly window is at or above the 70% guard does it fall back to

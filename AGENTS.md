@@ -37,7 +37,8 @@ set `status: completed`, and move the task to `to-opencode/`; OpenCode verifies 
 
 **Division of labour.** OpenCode: coding, tests, CI, Git/PR, `audit_social_post`, publishing,
 archiving. Antigravity: outbound copy with `Gemini 4 Hydrogen` (`gemini-4-hydrogen`); architecture and
-security review with `Claude/GPT`. ZCode: burst compute only, never routine work.
+security review with `Claude/GPT`. ZCode: bulk code, large test generation, long-context work, and
+burst compute (GLM-5.4 max); never routine edits or copy.
 
 **Quota snapshot (2026-12-11, not a promise).** Codex 5h 100% → avoid. OpenCode 12%/24% → routine
 builds. Antigravity Gemini 5h 0% and Claude/GPT 5h 0% → copy and high-value review. Re-read the live
