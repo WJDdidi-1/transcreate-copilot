@@ -1,4 +1,4 @@
-import { getPlatformById } from "@transcreate/core";
+import { findIllustrativeRanges, getPlatformById, isInIllustrativeRange } from "@transcreate/core";
 import type { AuditInput, AuditIssue, AuditResult, PlatformId } from "../types.js";
 import { auditInputSchema } from "../types.js";
 import {
@@ -311,42 +311,15 @@ interface IllustrativeRange {
  * Spans that quote or illustrate language instead of using it: straight and curly
  * double-quoted text, inline code, and Markdown blockquote lines. A draft that says
  * “this tool catches ‘thrilled to announce’” must not be treated as a launch post.
+ *
+ * The implementation lives in `@transcreate/core` (`findIllustrativeRanges`) so
+ * `scripts/deai-scan.mjs` makes the identical judgement.
  */
-function findIllustrativeRanges(text: string): IllustrativeRange[] {
-  const ranges: IllustrativeRange[] = [];
-  const add = (start: number, end: number): void => {
-    if (end > start) {
-      ranges.push({ start, end });
-    }
-  };
-
-  for (const match of findAll(text, /"[^"\n]{1,400}"/gu)) {
-    add(match.index, match.index + match.value.length);
-  }
-  for (const match of findAll(text, /“[^”\n]{1,400}”/gu)) {
-    add(match.index, match.index + match.value.length);
-  }
-  for (const match of findAll(text, /`[^`\n]{1,400}`/gu)) {
-    add(match.index, match.index + match.value.length);
-  }
-
-  let offset = 0;
-  for (const line of text.split("\n")) {
-    if (/^[ \t]*>/u.test(line)) {
-      add(offset, offset + line.length);
-    }
-    offset += line.length + 1;
-  }
-  return ranges;
-}
-
 function isIllustrative(
   match: { index: number; length: number },
   ranges: readonly IllustrativeRange[],
 ): boolean {
-  const start = match.index;
-  const end = match.index + match.length;
-  return ranges.some((range) => start < range.end && range.start < end);
+  return isInIllustrativeRange(match.index, match.index + match.length, ranges);
 }
 
 /**

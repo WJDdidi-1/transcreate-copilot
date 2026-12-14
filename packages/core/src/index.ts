@@ -53,6 +53,12 @@ export {
 } from "./prompts/writing-voice.js";export type { BannedPhraseHit } from "./prompts/writing-voice.js";
 
 export {
+  findIllustrativeRanges,
+  isInIllustrativeRange,
+} from "./quality/illustrative.js";
+export type { IllustrativeRange } from "./quality/illustrative.js";
+
+export {
   buildVibeCheckPrompts,
   replyAngleSchema,
   slangEntrySchema,

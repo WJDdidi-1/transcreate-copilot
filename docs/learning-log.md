@@ -3,6 +3,41 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-14 — weekly review: a number in prose is a claim nobody checks
+
+**Stale numbers are silent failures.** `README.md` and `README_ZH.md` said "305 tests" long after the
+suite reached 315; nothing failed, because no gate reads prose. Lesson: for every number a reader
+would trust, add a check that recomputes it. `scripts/docs-truth.mjs` runs each package's vitest JSON
+reporter, sums `numTotalTests`, and fails CI on a mismatch — the drift is now impossible to merge.
+
+**A gate CI does not run rots.** `.orca/WORKFLOW.md` §3 step 3 lists `node scripts/deai-scan.mjs
+campaigns` as part of the static gate, but CI never ran it, and it had been failing on `main` for
+days on `campaigns/v0.2-launch/devto-article.md` — phrases the article quotes as examples
+("thrilled to announce"). The scan was stricter than the linter it claims to mirror. Lesson: a
+documented check belongs in CI the same day it is written, and a scanner and the linter must share
+one exemption implementation, not two opinions. `findIllustrativeRanges` now lives in
+`@transcreate/core` and both call it.
+
+**Tick the checklist in the same commit that does the work.** The launch checklist still showed the
+`v0.2.3` tag, the npm publish, and the demo recording as open days after they were done. A checklist
+that lags reality is worse than none: it hides what is actually left. Lesson: a release step is
+"done" only when its own line is edited in the same commit.
+
+**A separate job beats a matrix when branch protection names the check.** Adding Node 24 as a matrix
+entry renames the job to `Typecheck, test, build (24)`, which no longer matches the required check, so
+every PR would block. Lesson: keep the protected job name byte-identical and add the new coverage as
+another job.
+
+**Prove demo freshness by history, not by watching the GIF.** `docs/demo.gif` did not need a
+re-record, and the cheap proof is `git log --since=<gif mtime> -- packages/core packages/mcp-server`
+being empty: the code that generates the shown output has not changed. Lesson: compare the artifact's
+mtime with the log of the packages behind it before spending a recording.
+
+**Staged versions cannot be enumerated with this npm.** `npm --version` 11.12.1 has no `npm stage`
+command, and `npm view <pkg> versions` shows the public `0.0.0-stage` placeholder, not a release
+waiting on approval. Lesson: report "no pending staged version detected by the available CLI" instead
+of claiming the staging area is empty.
+
 ## 2026-12-11 — cross-tab handoff bus
 
 **Chat tabs are separate contexts, not separate processes.** Orca keeps several agents on one

@@ -36,5 +36,44 @@ jobs:
       - name: Build
         run: pnpm -r build
 
+      - name: Docs truth (test counts in README)
+        run: node scripts/docs-truth.mjs
+
+      - name: De-AI scan (campaigns)
+        run: node scripts/deai-scan.mjs campaigns
+
       - name: Handoff bus status
         run: pnpm handoff:status
+
+  # Node 24 is the local development version, so CI has to prove it too. This is a separate job
+  # rather than a matrix entry: a matrix renames the check to "Typecheck, test, build (24)", and
+  # branch protection requires the plain "Typecheck, test, build" check name.
+  node24:
+    name: Typecheck, test, build on Node 24
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm -r typecheck
+
+      - name: Test
+        run: pnpm -r test
+
+      - name: Build
+        run: pnpm -r build

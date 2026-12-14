@@ -1,4 +1,5 @@
 import { platformRules } from "../platforms/index.js";
+import { findIllustrativeRanges, isInIllustrativeRange } from "../quality/illustrative.js";
 
 /**
  * Writing-voice rules merged from the owner's local `writing` skill
@@ -131,9 +132,11 @@ export interface BannedPhraseHit {
 export function scanBannedPhrases(
   text: string,
   phrases: readonly string[] = ALL_BANNED_PHRASES,
+  options: { ignoreIllustrative?: boolean } = {},
 ): BannedPhraseHit[] {
   const haystack = text.toLowerCase();
   const hits: BannedPhraseHit[] = [];
+  const illustrativeRanges = options.ignoreIllustrative ? findIllustrativeRanges(text) : [];
 
   for (const phrase of phrases) {
     const needle = normalize(phrase);
@@ -145,6 +148,13 @@ export function scanBannedPhrases(
       const index = haystack.indexOf(needle, from);
       if (index === -1) {
         break;
+      }
+      if (
+        illustrativeRanges.length > 0 &&
+        isInIllustrativeRange(index, index + phrase.length, illustrativeRanges)
+      ) {
+        from = index + Math.max(needle.length, 1);
+        continue;
       }
       const before = text.slice(0, index);
       const line = before.split("\n").length;

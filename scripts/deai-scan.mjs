@@ -65,7 +65,7 @@ try {
   process.exit(2);
 }
 
-const { scanBannedPhrases } = core;
+const { ALL_BANNED_PHRASES, scanBannedPhrases } = core;
 const files = [];
 for (const target of targets) {
   collect(resolve(ROOT, target), files);
@@ -78,9 +78,15 @@ if (files.length === 0) {
 
 let hitCount = 0;
 let fileCount = 0;
+let illustrativeSkips = 0;
 for (const file of files) {
   const text = readFileSync(file, "utf8");
-  const hits = scanBannedPhrases(text);
+  // Quoted examples, inline code, and blockquotes illustrate a phrase instead of using it.
+  // The audit already exempts them; this scan must make the same judgement or it flags the very
+  // drafts that teach the rule.
+  const hits = scanBannedPhrases(text, ALL_BANNED_PHRASES, { ignoreIllustrative: true });
+  illustrativeSkips +=
+    scanBannedPhrases(text, ALL_BANNED_PHRASES).length - hits.length;
   if (hits.length === 0) {
     continue;
   }
@@ -99,4 +105,7 @@ if (hitCount > 0) {
   process.exit(1);
 }
 
-console.log(`PASS: zero banned AI/marketing phrases in ${files.length} file(s).`);
+console.log(
+  `PASS: zero banned AI/marketing phrases in ${files.length} file(s)` +
+    `${illustrativeSkips > 0 ? ` (${illustrativeSkips} quoted or illustrative match(es) exempt)` : ""}.`,
+);

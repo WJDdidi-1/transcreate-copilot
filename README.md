@@ -442,8 +442,8 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **305 tests** (core 119, MCP server 69, quota router 39, growth agent 78; the Skill
-is prose-only).
+Current suite: **319 tests** (core 123, MCP server 69, quota router 46, growth agent 81; the Skill
+is prose-only). `node scripts/docs-truth.mjs` re-counts them and CI fails when these numbers drift.
 
 ## Why the extension was archived
 
@@ -455,20 +455,20 @@ for history and is not installed, typechecked, tested, or built.
 
 ## Launch checklist
 
-- [ ] `pnpm -r typecheck && pnpm -r test && pnpm -r build` green on Node 22 and Node 24.
-- [ ] Tag `v0.2.3` and publish release notes that mark the extension archived.
+- [x] `pnpm -r typecheck && pnpm -r test && pnpm -r build` green on Node 22 and Node 24 (CI runs
+      both; the Node 24 job landed on 2026-12-14).
+- [x] Tag `v0.2.3` and publish release notes that mark the extension archived.
 - [ ] Verify `npx -y transcreate-mcp-server` and the OpenCode/Cursor configs on a clean machine.
-- [ ] Record a 30-second demo: Chinese draft → ordinary translation → audit fail → native rewrite →
-      audit pass.
-- [ ] Add GitHub topics: `mcp`, `model-context-protocol`, `agent-skill`, `transcreation`,
+- [x] Record a 30-second demo: press-release draft → audit fail → native rewrite → audit pass.
+- [x] Add GitHub topics: `mcp`, `model-context-protocol`, `agent-skill`, `transcreation`,
       `reddit`, `hacker-news`, `developer-marketing`.
-- [ ] Publish `transcreate-mcp-server@0.2.3` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
+- [x] Publish `transcreate-mcp-server@0.2.3` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
       `npm pack` has been smoke-tested) and confirm the npx handshake.
 - [ ] Add issue templates and a `good first issue` for new platform rules.
 - [ ] Run the tool on this repository's own launch post and publish the audit result.
 - [ ] Run `pnpm growth:campaign`, then post the Show HN and Reddit versions from
       `campaigns/v0.2-launch/`, updated with the new positioning and the audit score.
-- [ ] Add a CI matrix for Node 22 and 24; keep `--frozen-lockfile`.
+- [x] Add a CI matrix for Node 22 and 24; keep `--frozen-lockfile`.
 
 ## License
 

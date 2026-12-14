@@ -42,6 +42,18 @@ Internal automation release. The published MCP server tools are unchanged.
    OpenCode. `pnpm handoff:status` prints per-queue counts, the oldest pending age, and malformed
    tasks, and lists headless CLI availability without running them. Rules are written into
    `.orca/WORKFLOW.md` §9, `AGENTS.md`, and `CLAUDE.md`.
+5. **Docs truth is now a check, not a habit.** The weekly review found `README.md` and `README_ZH.md`
+   claiming 305 tests when the suite had 315. `scripts/docs-truth.mjs` re-counts every vitest package
+   with the JSON reporter and fails CI when the four per-package counts or the total drift. The launch
+   checklist also gained a Node 24 CI job (a separate job, not a matrix entry, so the required
+   `Typecheck, test, build` check name stays stable) and a tick for every step that was already done.
+6. **The de-AI scan stopped punishing quoted examples, and CI now runs it.** `scripts/deai-scan.mjs`
+   flagged `campaigns/v0.2-launch/devto-article.md` for phrases the article quotes *as bad examples*
+   (“thrilled to announce”, “in today's fast-paced world”). The illustrative-span judgement that
+   `audit_social_post` already applied moved into `@transcreate/core`
+   (`findIllustrativeRanges`, `isInIllustrativeRange`); the audit imports it instead of keeping a
+   private copy, and the scan passes `{ ignoreIllustrative: true }`. The scan was red on `main`
+   because CI never ran it; it is now a required step, so the documented gate and CI agree.
 
 ## Verification
 

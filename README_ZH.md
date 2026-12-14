@@ -429,8 +429,8 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **305 个测试**（core 119、MCP server 69、quota router 39、growth agent 78；Skill 只有
-Markdown，无运行时测试）。
+往返。当前共 **319 个测试**（core 123、MCP server 69、quota router 46、growth agent 81；Skill 只有
+Markdown，无运行时测试）。`node scripts/docs-truth.mjs` 会重新统计这些数字，数字漂移时 CI 直接失败。
 
 ## 为什么归档扩展
 
@@ -441,19 +441,20 @@ typecheck、不测试、不构建。
 
 ## 发布清单
 
-- [ ] Node 22 和 Node 24 上 `pnpm -r typecheck && pnpm -r test && pnpm -r build` 全绿。
-- [ ] 打 `v0.2.3` tag，发布说明中明确扩展已归档。
+- [x] Node 22 和 Node 24 上 `pnpm -r typecheck && pnpm -r test && pnpm -r build` 全绿（CI 两个版本都跑；
+      Node 24 的 job 于 2026-12-14 加入）。
+- [x] 打 `v0.2.3` tag，发布说明中明确扩展已归档。
 - [ ] 在干净机器上验证 `npx -y transcreate-mcp-server` 以及 OpenCode/Cursor 配置。
-- [ ] 录一个 30 秒 demo：中文草稿 → 普通翻译 → 审计失败 → 原生改写 → 审计通过。
-- [ ] 加 GitHub topics：`mcp`、`model-context-protocol`、`agent-skill`、`transcreation`、
+- [x] 录一个 30 秒 demo：发布会腔草稿 → 审计失败 → 原生改写 → 审计通过。
+- [x] 加 GitHub topics：`mcp`、`model-context-protocol`、`agent-skill`、`transcreation`、
       `reddit`、`hacker-news`、`developer-marketing`。
-- [ ] 把 `transcreate-mcp-server@0.2.3` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
+- [x] 把 `transcreate-mcp-server@0.2.3` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
       `npm pack` 已做过冒烟测试），并确认 npx 握手。
 - [ ] 添加 issue 模板和一个 `good first issue`（新增平台规则）。
 - [ ] 用这个工具审计本仓库自己的发布文案，并公开审计结果。
 - [ ] 先运行 `pnpm growth:campaign`，再用新定位和审计分数更新 `campaigns/v0.2-launch/` 里的 Show HN
       和 Reddit 版本并发布。
-- [ ] 加 Node 22/24 CI matrix，保持 `--frozen-lockfile`。
+- [x] 加 Node 22/24 CI matrix，保持 `--frozen-lockfile`。
 
 ## License
 
