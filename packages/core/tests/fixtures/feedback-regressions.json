@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "id": "bluesky:at://did:plc:uhu2pey3lt44nnr4rtxgpuoc/app.bsky.feed.post/3n4wn72gadk2g",
+    "platform": "bluesky",
+    "intent": "feature_request",
+    "text": "Stable rule IDs and pinned releases are a solid basis for reproducibility. Adding the source URL and date/version per rule would close the attribution gap and help distinguish a platform requirement from a house style rule.",
+    "author": "sasame-mcp.bsky.social",
+    "url": "https://bsky.app/profile/sasame-mcp.bsky.social/post/3n4wn72gadk2g",
+    "recordedAt": "2026-12-19T01:33:22.691Z",
+    "source": "growth-agent"
+  }
+]

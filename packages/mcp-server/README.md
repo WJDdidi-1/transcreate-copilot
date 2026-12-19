@@ -7,8 +7,8 @@ The server exposes four tools:
 
 | Tool | What it does |
 | --- | --- |
-| `audit_social_post` | Score a draft 0–100 against AI clichés, translationese, and platform hard-sell rules; return `pass`, every issue, excerpt, index, and fix. Quoted, inline-code, and blockquote examples are informational only. |
-| `get_platform_playbook` | Native narrative structure, formatting rhythm, taboos, and exactly five hooks for one platform and post type; matching audit rule ids appear in `ruleConstraints`. |
+| `audit_social_post` | Score a draft 0–100 against AI clichés, translationese, and platform hard-sell rules; return `pass`, `rulebook` version, and every issue with excerpt, index, fix, and attribution (`kind`: `platform-requirement` or `house-style`, source URL, date checked, rule version). Quoted, inline-code, and blockquote examples are informational only. |
+| `get_platform_playbook` | Native narrative structure, formatting rhythm, taboos, and exactly five hooks for one platform and post type; matching audit rule ids appear in `ruleConstraints` with the same attribution. |
 | `decode_thread_vibe` | Mood, subtext, slang, sarcasm markers, technical objections with reply hints, cultural cues, cautions, and three reply-angle scaffolds for a foreign thread. |
 | `manage_creator_persona` | Read, replace, or merge the persona at `~/.transcreate/persona.json` (override with `TRANSCREATE_HOME`). |
 

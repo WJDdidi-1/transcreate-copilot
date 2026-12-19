@@ -4,6 +4,7 @@ import {
   HN_SHOW_TITLE_HYPE_CONSTRAINT,
   HN_SHOW_TITLE_LENGTH_CONSTRAINT,
 } from "./rules.js";
+import { getRuleAttribution } from "./rule-attribution.js";
 
 type HookSet = readonly [string, string, string, string, string];
 
@@ -417,7 +418,9 @@ const NOTES = [
  * Playbook lines that are also enforced by `audit_social_post`. The shared rule id is the
  * bridge: the same string appears on the constraint entry here and on the audit issue.
  */
-const PLAYBOOK_RULE_CONSTRAINTS: Partial<Record<PlatformId, readonly PlaybookRuleConstraint[]>> = {
+const PLAYBOOK_RULE_CONSTRAINTS: Partial<
+  Record<PlatformId, readonly Omit<PlaybookRuleConstraint, "attribution">[]>
+> = {
   hackernews: [
     {
       ruleId: AUDIT_RULE_IDS.hnShowTitleLength,
@@ -442,7 +445,10 @@ export function getPlaybook(platform: PlatformId, postType: PostType): Playbook 
     narrativeStructure: entry.structures[postType],
     formattingRhythm: entry.rhythm,
     communityTaboos: entry.taboos,
-    ruleConstraints: [...(PLAYBOOK_RULE_CONSTRAINTS[platform] ?? [])],
+    ruleConstraints: [...(PLAYBOOK_RULE_CONSTRAINTS[platform] ?? [])].map((constraint) => ({
+      ...constraint,
+      attribution: getRuleAttribution(constraint.ruleId, platform),
+    })),
     hooks: [...hooks],
     notes: NOTES,
   };

@@ -148,6 +148,10 @@ Read the result:
 - Warnings only → fix the ones that make the post read like an ad or an essay; keep the ones that
   protect a true fact.
 - `score` is 0–100. Pass requires no critical issues and a score of at least 60. Aim for 80+.
+- Each issue's `attribution` says whether the rule is a published `platform-requirement` (with its
+  source URL) or a TransCreate `house-style` choice (linking `docs/rulebook.md`), plus the date
+  checked and the `ruleVersion`. The result also returns the `rulebook` version. Cite that
+  version and the attribution when a reviewer asks where a rule comes from.
 
 Fix patterns, not words. "Thrilled to announce" is not fixed by "Happy to announce"; it is fixed by
 deleting the announcement and opening with the problem or the result. Re-run the audit after every

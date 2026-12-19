@@ -18,6 +18,32 @@ export const issueSeveritySchema = z.enum(["critical", "warning", "info"]);
 
 export type IssueSeverity = z.infer<typeof issueSeveritySchema>;
 
+export const ruleKindSchema = z.enum(["platform-requirement", "house-style"]);
+
+export type RuleKind = z.infer<typeof ruleKindSchema>;
+
+export const ruleAttributionSchema = z.object({
+  ruleId: z.string().min(1),
+  /** `platform-requirement` restates a published platform rule; `house-style` is TransCreate's own editorial choice. */
+  kind: ruleKindSchema,
+  sourceTitle: z.string().min(1),
+  sourceUrl: z.string().url(),
+  /** ISO date (YYYY-MM-DD) the source was last checked. */
+  checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** Rulebook/release version that ships this rule, so a result can be reproduced from a tag. */
+  ruleVersion: z.string().min(1),
+});
+
+export type RuleAttribution = z.infer<typeof ruleAttributionSchema>;
+
+export const rulebookInfoSchema = z.object({
+  version: z.string().min(1),
+  reviewedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  docUrl: z.string().url(),
+});
+
+export type RulebookInfo = z.infer<typeof rulebookInfoSchema>;
+
 export const auditIssueSchema = z.object({
   ruleId: z.string().min(1),
   severity: issueSeveritySchema,
@@ -27,6 +53,8 @@ export const auditIssueSchema = z.object({
   suggestion: z.string().min(1),
   /** True when the match sits inside a quoted, inline-code, or blockquote example. */
   quoted: z.boolean().optional(),
+  /** Source and classification for this rule: platform requirement vs house style. */
+  attribution: ruleAttributionSchema,
 });
 
 export type AuditIssue = z.infer<typeof auditIssueSchema>;
@@ -36,6 +64,7 @@ export const auditResultSchema = z.object({
   pass: z.boolean(),
   issues: z.array(auditIssueSchema),
   summary: z.string().min(1),
+  rulebook: rulebookInfoSchema,
 });
 
 export type AuditResult = z.infer<typeof auditResultSchema>;
@@ -62,6 +91,7 @@ export const playbookRuleConstraintSchema = z.object({
   ruleId: z.string().min(1),
   section: z.enum(["narrativeStructure", "formattingRhythm", "communityTaboos"]),
   text: z.string().min(1),
+  attribution: ruleAttributionSchema,
 });
 
 export type PlaybookRuleConstraint = z.infer<typeof playbookRuleConstraintSchema>;

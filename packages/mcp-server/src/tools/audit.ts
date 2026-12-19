@@ -26,6 +26,7 @@ import {
   HN_SHOW_TITLE_HYPE_PATTERN,
   HN_SHOW_TITLE_MAX_LENGTH,
 } from "../data/rules.js";
+import { getRuleAttribution, getRulebookInfo } from "../data/rule-attribution.js";
 
 /** A draft passes only when it has no critical issue and reaches this score. */
 export const PASS_SCORE = 60;
@@ -279,20 +280,6 @@ const HN_SIGNUP_WALL =
 
 const AFFILIATE_PATTERN = /\b(?:affiliate|sponsored|referral code|paid partnership)\b/giu;
 
-function issue(
-  ruleId: string,
-  severity: AuditIssue["severity"],
-  message: string,
-  excerpt: string,
-  index: number,
-  suggestion: string,
-  quoted = false,
-): AuditIssue {
-  return quoted
-    ? { ruleId, severity, message, excerpt, index, suggestion, quoted: true }
-    : { ruleId, severity, message, excerpt, index, suggestion };
-}
-
 function overlaps(
   match: { index: number; value: string },
   claimed: readonly { index: number; length: number }[],
@@ -333,6 +320,25 @@ export function auditSocialPost(input: AuditInput): AuditResult {
   const text = parsed.text;
   const words = wordCount(text);
   const issues: AuditIssue[] = [];
+  const rulebook = getRulebookInfo();
+  const issue = (
+    ruleId: string,
+    severity: AuditIssue["severity"],
+    message: string,
+    excerpt: string,
+    index: number,
+    suggestion: string,
+    quoted = false,
+  ): AuditIssue => ({
+    ruleId,
+    severity,
+    message,
+    excerpt,
+    index,
+    suggestion,
+    ...(quoted ? { quoted: true } : {}),
+    attribution: getRuleAttribution(ruleId, parsed.platform),
+  });
 
   if (!hasReadableContent(text)) {
     return {
@@ -349,6 +355,7 @@ export function auditSocialPost(input: AuditInput): AuditResult {
         ),
       ],
       summary: `${platform.name}: 0/100, fail. 1 critical issue: the draft has no readable text. Pass requires no critical issues and a score of at least ${PASS_SCORE}.`,
+      rulebook,
     };
   }
 
@@ -891,6 +898,7 @@ export function auditSocialPost(input: AuditInput): AuditResult {
     pass,
     issues: deduped,
     summary: `${platform.name}: ${score}/100, ${pass ? "pass" : "fail"}. ${critical} critical, ${warning} warning${warning === 1 ? "" : "s"}, ${info} info. ${reason}`,
+    rulebook,
   };
 }
 
