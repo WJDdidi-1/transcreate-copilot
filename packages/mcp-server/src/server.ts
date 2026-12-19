@@ -44,13 +44,14 @@ const AUDIT_DESCRIPTION = [
   "Audit a social post draft against deterministic cross-cultural and platform rules before publishing.",
   "It checks AI/marketing clichés (with replacement suggestions), Chinese-English translationese, and platform hard-sell red lines for Reddit, X, Hacker News, Product Hunt, and Dev.to.",
   "Clichés inside double quotes, inline code, or Markdown blockquotes are treated as quoted examples and reported as info, not critical.",
-  "Returns a 0-100 score, pass/fail, and every issue with a rule id, severity, excerpt, character index, and fix.",
+  "Returns a 0-100 score, pass/fail, the rulebook version, and every issue with a rule id, severity, excerpt, character index, fix, and attribution (kind: platform-requirement or house-style, source URL, date checked, rule version).",
   "Scoring: critical -20, warning -6, info 0, plus small specificity and sentence-variety adjustments, clamped to 0-100. Pass requires zero critical issues and a score of at least 60. This tool never calls a model; the host agent does the rewriting.",
 ].join(" ");
 
 const PLAYBOOK_DESCRIPTION = [
   "Get the native narrative structure, formatting rhythm, community taboos, and exactly five high-engagement hooks for one platform and post type.",
   "Use it before drafting: launch, build_in_public, ask_feedback, or reply. Platform-specific community rules override these defaults.",
+  "Matching audit rules in ruleConstraints carry the same attribution as audit_social_post: platform-requirement or house-style, source URL, date checked, and rule version.",
   "The hooks are structural examples, not facts to paste; never invent a number, customer, or anecdote to make one land.",
 ].join(" ");
 

@@ -3,6 +3,18 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-19 — rule attribution from a Bluesky reply
+
+**A deterministic rule still needs a citation.** A Bluesky reply noted that stable rule ids and
+pinned releases help reproducibility, but without a source URL and date/version per rule a reviewer
+cannot tell a platform requirement from a house-style choice. `audit_social_post` now attaches
+`attribution` (`kind`, `sourceTitle`, `sourceUrl`, `checkedAt`, `ruleVersion`) to every issue, the
+result carries `rulebook`, and playbook `ruleConstraints` reuse the same registry in
+`packages/mcp-server/src/data/rule-attribution.ts`. Lesson: be explicit about which rules are
+policy (cite the platform page) and which are our editorial thresholds (cite `docs/rulebook.md`);
+lock the registry with a test that fails when an emitted rule id has no entry or the rule version
+drifts from `package.json`.
+
 ## 2026-12-14 — weekly review: a number in prose is a claim nobody checks
 
 **Stale numbers are silent failures.** `README.md` and `README_ZH.md` said "305 tests" long after the

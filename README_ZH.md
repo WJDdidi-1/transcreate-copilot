@@ -286,10 +286,23 @@ Skill 把审计设为强制步骤：
       "message": "AI/marketing cliché: “thrilled to announce”.",
       "excerpt": "We are thrilled to announce our notes-to-tickets tool.",
       "index": 7,
-      "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped."
+      "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped.",
+      "attribution": {
+        "ruleId": "ai-cliche",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: AI cliches",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-ai-cliches",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
     }
   ],
-  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
+  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed.",
+  "rulebook": {
+    "version": "0.2.3",
+    "reviewedAt": "2026-12-19",
+    "docUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md"
+  }
 }
 ```
 
@@ -297,6 +310,12 @@ Skill 把审计设为强制步骤：
 黑名单并扩展）、中英翻译腔、被动语态密度、形容词堆叠、链接密度和链接开头、销售词比例、hashtag
 刷屏、emoji 密度、全大写、求 upvote、互动诱饵，以及平台专属规则（Reddit 身份/推广、HN Show HN
 格式和注册墙、X hashtag 墙/滥 @、Product Hunt vote pod/AI wrapper、Dev.to 披露/标题党/求关注）。
+
+每条 issue 都带 `attribution`，让审阅者区分平台明文要求与 TransCreate 自定文风规则并核对依据：
+`kind` 为 `platform-requirement`（附该平台官方指南 URL）或 `house-style`（链接到
+[`docs/rulebook.md`](docs/rulebook.md) 对应小节），同时带 `checkedAt` 和交付该规则的
+`ruleVersion`。结果还返回 `rulebook` 版本；`get_platform_playbook` 的共享 `ruleConstraints`
+也带同样的归因。注册表位于 `packages/mcp-server/src/data/rule-attribution.ts`。
 
 ### 2. `get_platform_playbook`
 
@@ -317,8 +336,32 @@ Skill 把审计设为强制步骤：
   "formattingRhythm": ["Plain text. No markdown headings, bold, emoji…", "…"],
   "communityTaboos": ["A Show HN that is a landing page, waitlist, or signup wall…", "…"],
   "ruleConstraints": [
-    { "ruleId": "hn-show-title-length", "section": "formattingRhythm", "text": "Show HN title: … 80 characters maximum." },
-    { "ruleId": "hn-show-title-hype", "section": "communityTaboos", "text": "No marketing adjectives in a Show HN title…" }
+    {
+      "ruleId": "hn-show-title-length",
+      "section": "formattingRhythm",
+      "text": "Show HN title: … 80 characters maximum.",
+      "attribution": {
+        "ruleId": "hn-show-title-length",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: working thresholds",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-working-thresholds",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
+    },
+    {
+      "ruleId": "hn-show-title-hype",
+      "section": "communityTaboos",
+      "text": "No marketing adjectives in a Show HN title…",
+      "attribution": {
+        "ruleId": "hn-show-title-hype",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: tone and formatting",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-tone-and-formatting",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
+    }
   ],
   "hooks": ["Show HN: I built a deterministic linter for launch copy", "…exactly five…"],
   "notes": ["Community-specific rules override this playbook…", "…"]
@@ -429,7 +472,7 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **319 个测试**（core 123、MCP server 69、quota router 46、growth agent 81；Skill 只有
+往返。当前共 **329 个测试**（core 123、MCP server 79、quota router 46、growth agent 81；Skill 只有
 Markdown，无运行时测试）。`node scripts/docs-truth.mjs` 会重新统计这些数字，数字漂移时 CI 直接失败。
 
 ## 为什么归档扩展

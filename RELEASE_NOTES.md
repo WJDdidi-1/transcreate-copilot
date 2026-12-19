@@ -1,8 +1,20 @@
-# Unreleased — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, Smithery config
+# Unreleased — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, per-rule attribution
 
-Internal automation release. The published MCP server tools are unchanged.
+Internal automation release plus source attribution on the published MCP tools.
 
 ## What changed
+
+0. **Per-rule attribution on `audit_social_post` and `get_platform_playbook`.** Every audit issue
+   now carries an `attribution` object: `kind` (`platform-requirement` or `house-style`),
+   `sourceTitle`, `sourceUrl`, `checkedAt`, and `ruleVersion`; the result adds `rulebook`
+   (`version`, `reviewedAt`, `docUrl`). Platform requirements cite the published platform page
+   (HN guidelines, Show HN guidelines, Reddit Rules/Content Policy, The X Rules, Product Hunt
+   Community Guidelines, DEV Terms of Use); house-style rules cite the matching section of
+   `docs/rulebook.md`. Shared `ruleConstraints` in playbooks carry the same attribution, and
+   `packages/mcp-server/src/data/rule-attribution.ts` is the single registry (a test fails if an
+   emitted rule id has no entry or the rulebook version drifts from `package.json`). This came
+   from a Bluesky feature request: "Adding the source URL and date/version per rule would close
+   the attribution gap and help distinguish a platform requirement from a house style rule."
 
 1. **Drafting has its own route, now on Gemini 4 Hydrogen.** `@transcreate/quota-router` exposes the
    `post_drafting` intent (`routePostDrafting()`), which returns `antigravity/gemini-4-hydrogen` —

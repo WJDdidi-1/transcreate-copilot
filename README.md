@@ -294,10 +294,23 @@ Output shape:
       "message": "AI/marketing cliché: “thrilled to announce”.",
       "excerpt": "We are thrilled to announce our notes-to-tickets tool.",
       "index": 7,
-      "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped."
+      "suggestion": "Delete the announcement. Open with the concrete problem, the result, or the thing you shipped.",
+      "attribution": {
+        "ruleId": "ai-cliche",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: AI cliches",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-ai-cliches",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
     }
   ],
-  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed."
+  "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed.",
+  "rulebook": {
+    "version": "0.2.3",
+    "reviewedAt": "2026-12-19",
+    "docUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md"
+  }
 }
 ```
 
@@ -307,6 +320,14 @@ link density and link-first posts, salesy-word ratio, hashtag spam, emoji densit
 upvote asks, engagement bait, and platform-specific rules (Reddit affiliation/affiliate, HN Show HN
 format and signup walls, X hashtag walls/mass tagging, Product Hunt vote pods/AI-wrapper pitch,
 Dev.to disclosure/clickbait/follow asks).
+
+Every issue carries `attribution` so a reviewer can tell a published platform requirement from a
+TransCreate house-style rule and check the basis: `kind` is `platform-requirement` (with that
+platform's guideline URL) or `house-style` (linking the matching section of
+[`docs/rulebook.md`](docs/rulebook.md)), plus `checkedAt` and the `ruleVersion` that ships it. The
+result also returns the `rulebook` version. `get_platform_playbook` adds the same attribution to
+every shared `ruleConstraints` entry. The registry lives in
+`packages/mcp-server/src/data/rule-attribution.ts`.
 
 ### 2. `get_platform_playbook`
 
@@ -327,8 +348,32 @@ Output shape:
   "formattingRhythm": ["Plain text. No markdown headings, bold, emoji…", "…"],
   "communityTaboos": ["A Show HN that is a landing page, waitlist, or signup wall…", "…"],
   "ruleConstraints": [
-    { "ruleId": "hn-show-title-length", "section": "formattingRhythm", "text": "Show HN title: … 80 characters maximum." },
-    { "ruleId": "hn-show-title-hype", "section": "communityTaboos", "text": "No marketing adjectives in a Show HN title…" }
+    {
+      "ruleId": "hn-show-title-length",
+      "section": "formattingRhythm",
+      "text": "Show HN title: … 80 characters maximum.",
+      "attribution": {
+        "ruleId": "hn-show-title-length",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: working thresholds",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-working-thresholds",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
+    },
+    {
+      "ruleId": "hn-show-title-hype",
+      "section": "communityTaboos",
+      "text": "No marketing adjectives in a Show HN title…",
+      "attribution": {
+        "ruleId": "hn-show-title-hype",
+        "kind": "house-style",
+        "sourceTitle": "TransCreate rulebook: tone and formatting",
+        "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-tone-and-formatting",
+        "checkedAt": "2026-12-19",
+        "ruleVersion": "0.2.3"
+      }
+    }
   ],
   "hooks": ["Show HN: I built a deterministic linter for launch copy", "…exactly five…"],
   "notes": ["Community-specific rules override this playbook…", "…"]
@@ -442,7 +487,7 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **319 tests** (core 123, MCP server 69, quota router 46, growth agent 81; the Skill
+Current suite: **329 tests** (core 123, MCP server 79, quota router 46, growth agent 81; the Skill
 is prose-only). `node scripts/docs-truth.mjs` re-counts them and CI fails when these numbers drift.
 
 ## Why the extension was archived
