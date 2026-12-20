@@ -269,6 +269,17 @@ gate.
 - **Daily 09:30 — Daily growth poll.** Runs `pnpm growth:poll`, drafts replies under the 85 gate,
   files `[Auto-Feedback]` issues, and reports only when something happened.
 - **Monday 10:00 — Weekly review.** Runs §8 end to end and appends to `docs/learning-log.md`.
+- **Monday 11:00 — Release train (npm + GitHub).** If `main` has commits newer than the last tag and
+  the version is already on npm, bumps the patch version, moves the `RELEASE_NOTES.md` Unreleased
+  section under the new version, updates README test counts, runs the full checks, commits, tags and
+  pushes, stages `npm publish` (the owner's 2FA approval is the only blocker), and creates the GitHub
+  release once the npm version is live. It never publishes a red build.
+
+### 5.4 Feedback cadence
+
+Daily 09:30 poll finds real interactions and files `[Auto-Feedback]` issues; T1 workers fix and merge
+the ones that matter; the Monday 10:00 weekly review turns lessons into rules and tests; the 11:00
+release train ships whatever accumulated. Feedback that changes a rule always carries a test.
 - **Daily 09:45 — Handoff dispatch.** Checks every queue and starts **at most one worker per
   non-empty queue**; that session batches all pending tasks for the lane instead of opening a window
   per task. Empty queues produce no window.

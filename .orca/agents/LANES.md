@@ -32,7 +32,8 @@ and to keep context in a place that survives between tasks.
 | --- | --- | --- |
 | Daily 09:30 | Daily growth poll | OpenCode bot |
 | Daily 09:45 | Handoff dispatch (starts at most one worker per non-empty queue) | OpenCode bot |
-| Monday 10:00 | Weekly review | OpenCode bot |
+| Monday 10:00 | Weekly review (feedback -> rules/tests) | OpenCode bot |
+| Monday 11:00 | Release train (bump, tag, npm publish, GitHub release) | OpenCode bot |
 
 ## Routing shortcuts
 
