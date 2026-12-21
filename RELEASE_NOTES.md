@@ -1,4 +1,4 @@
-# Unreleased — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, per-rule attribution
+# TransCreate Copilot v0.2.4 (2026-12-21) — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, per-rule attribution
 
 Internal automation release plus source attribution on the published MCP tools.
 
@@ -71,12 +71,13 @@ Internal automation release plus source attribution on the published MCP tools.
    points as if it had written them itself. `audit_social_post` now applies the same illustrative
    span check to `translationese.*` rules: quoted, inline-code, and blockquote matches are reported
    as `info` with `quoted: true` and cost no score, while unquoted usage keeps its normal severity.
-   This closes the top rule-improvement backlog item from the 2026-12-14 review. On `main`, not yet
-   in the npm `0.2.3` release.
+   This closes the top rule-improvement backlog item from the 2026-12-14 review. Ships in the npm
+   `0.2.4` release.
 
 ## Verification
 
-`pnpm -r typecheck && pnpm -r test && pnpm -r build` pass. New tests cover the drafting route and
+`pnpm -r typecheck && pnpm -r test && pnpm -r build` pass. The suite is core 123, MCP server 82,
+quota router 46, growth agent 81 (332 total). New tests cover the drafting route and
 70% guard, Dev.to publish/list/reply/validation/dry-run, the full Bluesky session/post/thread/
 notification/reply/401 path, feedback-loop wiring, and the status report. `pnpm handoff:status`
 exits `0` on empty queues and on well-formed tasks, and exits `1` only for malformed task files

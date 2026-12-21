@@ -1,6 +1,6 @@
 # TransCreate audit rulebook
 
-Version **0.2.3**, last reviewed **2026-12-19**.
+Version **0.2.4**, last reviewed **2026-12-19**.
 
 Every `audit_social_post` issue, and every shared rule constraint in `get_platform_playbook`,
 carries an `attribution` object:
@@ -12,7 +12,7 @@ carries an `attribution` object:
   "sourceTitle": "Show HN guidelines",
   "sourceUrl": "https://news.ycombinator.com/showhn.html",
   "checkedAt": "2026-12-19",
-  "ruleVersion": "0.2.3"
+  "ruleVersion": "0.2.4"
 }
 ```
 

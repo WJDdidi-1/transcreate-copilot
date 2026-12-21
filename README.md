@@ -301,13 +301,13 @@ Output shape:
         "sourceTitle": "TransCreate rulebook: AI cliches",
         "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-ai-cliches",
         "checkedAt": "2026-12-19",
-        "ruleVersion": "0.2.3"
+        "ruleVersion": "0.2.4"
       }
     }
   ],
   "summary": "Reddit: 84/100, fail. 1 critical, 0 warnings, 0 info. 1 critical issue must be fixed.",
   "rulebook": {
-    "version": "0.2.3",
+    "version": "0.2.4",
     "reviewedAt": "2026-12-19",
     "docUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md"
   }
@@ -358,7 +358,7 @@ Output shape:
         "sourceTitle": "TransCreate rulebook: working thresholds",
         "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-working-thresholds",
         "checkedAt": "2026-12-19",
-        "ruleVersion": "0.2.3"
+        "ruleVersion": "0.2.4"
       }
     },
     {
@@ -371,7 +371,7 @@ Output shape:
         "sourceTitle": "TransCreate rulebook: tone and formatting",
         "sourceUrl": "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md#house-style-tone-and-formatting",
         "checkedAt": "2026-12-19",
-        "ruleVersion": "0.2.3"
+        "ruleVersion": "0.2.4"
       }
     }
   ],

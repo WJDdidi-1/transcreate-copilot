@@ -9,7 +9,7 @@ import type { PlatformId, RuleAttribution, RuleKind } from "../types.js";
  * `audit.ts`; `tests/attribution.test.ts` fails when an emitted rule id has no entry.
  */
 
-export const RULEBOOK_VERSION = "0.2.3";
+export const RULEBOOK_VERSION = "0.2.4";
 export const RULEBOOK_REVIEWED_AT = "2026-12-19";
 export const RULEBOOK_DOC_URL =
   "https://github.com/WJDdidi-1/transcreate-copilot/blob/main/docs/rulebook.md";
