@@ -66,6 +66,13 @@ Internal automation release plus source attribution on the published MCP tools.
    (`findIllustrativeRanges`, `isInIllustrativeRange`); the audit imports it instead of keeping a
    private copy, and the scan passes `{ ignoreIllustrative: true }`. The scan was red on `main`
    because CI never ran it; it is now a required step, so the documented gate and CI agree.
+9. **Quoted translationese examples are informational, not warnings.** An article that describes
+   patterns such as “not only … but also”, `firstly`, or “in today's fast-paced world” used to lose
+   points as if it had written them itself. `audit_social_post` now applies the same illustrative
+   span check to `translationese.*` rules: quoted, inline-code, and blockquote matches are reported
+   as `info` with `quoted: true` and cost no score, while unquoted usage keeps its normal severity.
+   This closes the top rule-improvement backlog item from the 2026-12-14 review. On `main`, not yet
+   in the npm `0.2.3` release.
 
 ## Verification
 

@@ -266,7 +266,7 @@ is 60: a draft with no critical issues but a score below 60 still fails. Critica
 points, warnings 6, info 0. Two small adjustments follow: specificity (numbers, technical nouns, and
 action verbs minus vague filler, −14…+6) and sentence variety (length spread and distinct openers,
 −6…+4), clamped to 0–100. A clean but generic draft lands around 80–92; a dense, specific,
-issue-free draft reaches 95–100. Clichés inside double quotes, inline code, or Markdown blockquotes
+issue-free draft reaches 95–100. Clichés and translationese patterns inside double quotes, inline code, or Markdown blockquotes
 are quoted examples: they are reported as `info` with `quoted: true` and cost no score.
 
 ## MCP tool contracts
@@ -487,7 +487,7 @@ pnpm -r build       # core dist, then mcp-server dist with bin
 Tests cover happy paths, invalid/missing input, empty/punctuation-only/long text, every platform
 boundary, known bad copy failing, clean copy passing, persona get/set/merge, atomic writes, file
 permissions, symlink and malformed-JSON safety, and a real in-memory MCP client/server round trip.
-Current suite: **329 tests** (core 123, MCP server 79, quota router 46, growth agent 81; the Skill
+Current suite: **332 tests** (core 123, MCP server 82, quota router 46, growth agent 81; the Skill
 is prose-only). `node scripts/docs-truth.mjs` re-counts them and CI fails when these numbers drift.
 
 ## Why the extension was archived

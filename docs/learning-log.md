@@ -3,6 +3,34 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-21 — weekly self-review
+
+**An exemption applied to one rule family leaks everywhere else.** The 2026-12-14 review taught the
+cliché scan to ignore quoted, inline-code, and blockquote examples, but `translationese.*` rules in
+`audit_social_post` still matched inside quotes. A real Dev.to-style explainer that *described* the
+bad patterns (`"not only ... but also"`, `firstly`, `"we sincerely hope"`) scored 53/100 and failed
+on seven warnings. Lesson: when a rule family shares a concept (the illustrative span), apply it to
+every family in the same loop, and add a mixed quoted/unquoted test so the exemption cannot swallow
+real usage. `packages/mcp-server/tests/audit.test.ts` now covers quoted/backtick/blockquote
+translationese (all `info`, `quoted: true`, `pass: true`), mixed copy, and every unquoted rule still
+warning.
+
+**Campaign copy stayed above 90 this week.** All 18 files under `campaigns/` were audited with the
+built MCP server: v0.1 launch 95–100 (devto-article 96, v2ex 95, rest 100) and v0.2 launch 96–100
+(devto-article 96, reddit-opensource 99, reddit-sideproject 99, rest 100). No rewrite was needed.
+Lesson: a weekly gate with no failing file is still evidence only when the per-file scores are
+recorded; keep the platform mapping explicit for channels outside the five first-class platforms
+(V2EX/Bluesky mapped to `reddit`/`x`, 小红书 to `x`).
+
+**Demo was stale by code commits, not by behavior.** `docs/demo.gif` (2026-12-11, 52,884 bytes)
+predates two code commits in `packages/mcp-server/core` (`7a775e7` moved the illustrative-span helper,
+`5524ec3` added per-rule attribution), but the demo script prints only score, severity, rule id, and
+the first line of the message; neither commit changed scoring or output for the two demo drafts.
+Extracting the last GIF frame confirms it shows `17/100 FAIL`, `100/100 PASS`, and the install line
+`npx -y transcreate-mcp-server`, matching `node scripts/demo-audit.mjs` today. Lesson: check which
+code changed since the gif before re-recording; if the demo output is unchanged, record the exact
+output and size as evidence.
+
 ## 2026-12-19 — rule attribution from a Bluesky reply
 
 **A deterministic rule still needs a citation.** A Bluesky reply noted that stable rule ids and
@@ -142,9 +170,6 @@ whenever the CLI, install flow, or score output changes.
 ## Rule-improvement backlog
 
 - Negation-aware matching for every keyword rule, not only the Show HN signup wall.
-- Extend the quoted-example exemption to translationese rules: an article that *describes* bad
-  patterns ("paired connectors", "in today's fast-paced world") currently loses ~28 points even
-  when the phrases are quoted or in backticks. The cliché scan already exempts them.
 - First-class V2EX and 小红书 rules if their campaigns produce feedback.
 - Coverage report in CI and an npm-tarball smoke job.
 - More HN title patterns from real `Show HN:` examples (without copying anyone's post).

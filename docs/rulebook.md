@@ -78,7 +78,9 @@ Rule ids: `translationese.*` (for example `translationese.paired-connector`,
 These patterns come from repeated Chinese-English translation habits observed in launch copy:
 paired connectors, essay enumeration, formal memo phrasing, effort framing, and benefit-speak.
 They are our editorial judgement, not a platform policy. Some also overlap AI cliches
-(for example `translationese.fast-paced-world`), which is why severity can be critical.
+(for example `translationese.fast-paced-world`), which is why severity can be critical. Like the
+cliche scan, a translationese pattern inside double quotes, inline code, or a blockquote is an
+illustrative example: it is reported as `info` with `quoted: true` and costs no score.
 
 ## House style: tone and formatting
 

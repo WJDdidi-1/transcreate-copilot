@@ -402,20 +402,28 @@ export function auditSocialPost(input: AuditInput): AuditResult {
     );
   }
 
-  // 2. Translationese and over-formal sentence patterns.
+  // 2. Translationese and over-formal sentence patterns. Quoted, inline-code, and blockquote
+  //    examples are illustrative too: an article describing these patterns must not lose score.
   for (const rule of TRANSLATIONESE_RULES) {
     for (const match of findAll(text, rule.pattern)) {
       if (overlaps(match, claimedRanges)) {
         continue;
       }
+      const quoted = isIllustrative(
+        { index: match.index, length: match.value.length },
+        illustrativeRanges,
+      );
       issues.push(
         issue(
           rule.ruleId,
-          rule.severity,
-          rule.message,
+          quoted ? "info" : rule.severity,
+          quoted
+            ? `Quoted or illustrative example of a translationese pattern: “${match.value}”. Reported as info; it does not cost score.`
+            : rule.message,
           excerptAt(text, match.index, match.value.length),
           match.index,
           rule.suggestion,
+          quoted,
         ),
       );
       claimedRanges.push({ index: match.index, length: match.value.length });

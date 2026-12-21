@@ -223,6 +223,65 @@ No signup wall, no waitlist, no account. The demo is the repo itself.`;
       expect(result.pass).toBe(true);
     });
 
+    it("downgrades quoted, inline-code, and blockquote translationese to info", () => {
+      const result = auditSocialPost({
+        text: [
+          "How the translationese rules work:",
+          '- Paired connector: "not only ... but also"',
+          "- Essay enumeration: `firstly`, `secondly`",
+          "> Moreover, it catches “we sincerely hope” in launch copy.",
+        ].join("\n"),
+        platform: "devto",
+      });
+      const translationese = result.issues.filter((entry) =>
+        entry.ruleId.startsWith("translationese."),
+      );
+      expect(translationese.length).toBeGreaterThanOrEqual(4);
+      expect(
+        translationese.every((entry) => entry.severity === "info" && entry.quoted === true),
+      ).toBe(true);
+      expect(result.issues.some((entry) => entry.severity !== "info")).toBe(false);
+      expect(result.pass).toBe(true);
+    });
+
+    it("still warns on unquoted translationese in a mixed draft", () => {
+      const result = auditSocialPost({
+        text: `The linter catches "firstly" in a draft.\nFirstly, I shipped the notes-to-tickets tool yesterday.`,
+        platform: "reddit",
+      });
+      const enumeration = result.issues.filter(
+        (entry) => entry.ruleId === "translationese.enumeration",
+      );
+      expect(enumeration).toHaveLength(2);
+      expect(enumeration.filter((entry) => entry.quoted === true)).toHaveLength(1);
+      const unquoted = enumeration.filter((entry) => entry.quoted !== true);
+      expect(unquoted).toHaveLength(1);
+      expect(unquoted[0]?.severity).toBe("warning");
+    });
+
+    it("keeps every unquoted translationese rule active at its normal severity", () => {
+      const result = auditSocialPost({
+        text: "Firstly, not only did we ship it, but also it is fast. Moreover, we sincerely hope it helps. In conclusion, it is worth noting that we officially launched.",
+        platform: "reddit",
+      });
+      const unquoted = result.issues.filter(
+        (entry) => entry.ruleId.startsWith("translationese.") && entry.quoted !== true,
+      );
+      const ruleIds = new Set(unquoted.map((entry) => entry.ruleId));
+      expect(ruleIds).toEqual(
+        new Set([
+          "translationese.enumeration",
+          "translationese.paired-connector",
+          "translationese.formal-connector",
+          "translationese.sincere-hope",
+          "translationese.conclusion",
+          "translationese.worth-noting",
+          "translationese.officially-launched",
+        ]),
+      );
+      expect(unquoted.every((entry) => entry.severity === "warning")).toBe(true);
+    });
+
     it("keeps quoted matches informational while unquoted matches still fail", () => {
       const result = auditSocialPost({
         text: `The linter catches "thrilled to announce" and \`game-changer\` before posting.\nOur launch copy still says: we are thrilled to announce this game-changer.`,

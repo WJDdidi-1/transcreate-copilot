@@ -43,7 +43,7 @@ function jsonResult(value: unknown): {
 const AUDIT_DESCRIPTION = [
   "Audit a social post draft against deterministic cross-cultural and platform rules before publishing.",
   "It checks AI/marketing clichés (with replacement suggestions), Chinese-English translationese, and platform hard-sell red lines for Reddit, X, Hacker News, Product Hunt, and Dev.to.",
-  "Clichés inside double quotes, inline code, or Markdown blockquotes are treated as quoted examples and reported as info, not critical.",
+  "Clichés and translationese patterns inside double quotes, inline code, or Markdown blockquotes are treated as quoted examples and reported as info, not critical.",
   "Returns a 0-100 score, pass/fail, the rulebook version, and every issue with a rule id, severity, excerpt, character index, fix, and attribution (kind: platform-requirement or house-style, source URL, date checked, rule version).",
   "Scoring: critical -20, warning -6, info 0, plus small specificity and sentence-variety adjustments, clamped to 0-100. Pass requires zero critical issues and a score of at least 60. This tool never calls a model; the host agent does the rewriting.",
 ].join(" ");

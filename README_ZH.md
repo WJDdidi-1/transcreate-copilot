@@ -259,7 +259,7 @@ Skill 把审计设为强制步骤：
 60 仍然不通过。critical 扣 20 分，warning 扣 6 分，info 扣 0 分；再加两项小幅修正：具体度（数字、
 技术名词、动作动词减去空泛措辞，−14…+6）和句式变化（句长分布与不同开头，−6…+4），最后夹到
 0–100。干净但空泛的稿子大约 80–92 分；密度高、具体且没有问题的稿子 95–100 分。双引号、行内代码
-和 Markdown 引用块里的陈词滥调属于引用示例：以 `info` 返回并带 `quoted: true`，不扣分。
+和 Markdown 引用块里的陈词滥调与翻译腔句式属于引用示例：以 `info` 返回并带 `quoted: true`，不扣分。
 
 ## MCP 工具契约
 
@@ -472,7 +472,7 @@ pnpm -r build       # 先 core dist，再 mcp-server dist 和 bin
 
 测试覆盖：正常路径、非法/缺失输入、空文本/纯标点/超长文本、所有平台边界、已知烂文案失败、干净文案通过、
 persona get/set/merge、原子写入、文件权限、符号链接和损坏 JSON 安全，以及真实的内存 MCP client/server
-往返。当前共 **329 个测试**（core 123、MCP server 79、quota router 46、growth agent 81；Skill 只有
+往返。当前共 **332 个测试**（core 123、MCP server 82、quota router 46、growth agent 81；Skill 只有
 Markdown，无运行时测试）。`node scripts/docs-truth.mjs` 会重新统计这些数字，数字漂移时 CI 直接失败。
 
 ## 为什么归档扩展
