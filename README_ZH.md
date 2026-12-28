@@ -493,6 +493,8 @@ typecheck、不测试、不构建。
       `reddit`、`hacker-news`、`developer-marketing`。
 - [x] 把 `transcreate-mcp-server@0.2.3` 发布到 npm（`pnpm publish`；`prepublishOnly` 会重新构建，
       `npm pack` 已做过冒烟测试），并确认 npx 握手。
+- [x] 发布 `transcreate-mcp-server@0.2.4`、打 `v0.2.4` tag，并创建 GitHub release（包含规则来源
+      标注和引用翻译腔豁免）。
 - [ ] 添加 issue 模板和一个 `good first issue`（新增平台规则）。
 - [ ] 用这个工具审计本仓库自己的发布文案，并公开审计结果。
 - [ ] 先运行 `pnpm growth:campaign`，再用新定位和审计分数更新 `campaigns/v0.2-launch/` 里的 Show HN

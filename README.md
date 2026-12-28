@@ -509,6 +509,8 @@ for history and is not installed, typechecked, tested, or built.
       `reddit`, `hacker-news`, `developer-marketing`.
 - [x] Publish `transcreate-mcp-server@0.2.3` to npm (`pnpm publish`; `prepublishOnly` rebuilds and
       `npm pack` has been smoke-tested) and confirm the npx handshake.
+- [x] Publish `transcreate-mcp-server@0.2.4`, tag `v0.2.4`, and create the GitHub release with the
+      per-rule attribution and quoted-translationese changes.
 - [ ] Add issue templates and a `good first issue` for new platform rules.
 - [ ] Run the tool on this repository's own launch post and publish the audit result.
 - [ ] Run `pnpm growth:campaign`, then post the Show HN and Reddit versions from

@@ -3,6 +3,60 @@
 Dated lessons from real runs. Newest first. This is the project's memory, separate from any
 individual agent's memory. Every entry should change a rule, a test, or a checklist item.
 
+## 2026-12-28 — weekly self-review
+
+**The loop ran in full; quota was below guard.** `.orca/quota-state.json` reported OpenCode Go at 50%
+5h / 50% weekly / 50% d30, so all seven review steps ran with edits allowed.
+
+**Install parity and CI were green.** `pnpm install --frozen-lockfile --force` reinstalled all 205
+packages cleanly. `pnpm -r typecheck && pnpm -r test && pnpm -r build` passed: **332 tests** (core
+123, MCP server 82, quota router 46, growth agent 81) and `node scripts/docs-truth.mjs` confirmed
+the README counts. The latest `main` push run is `50718573478` (`CI`, `release: v0.2.4`), conclusion
+`success`.
+
+**Publish state matched the repo, with nothing waiting on the owner.** Root and all five package
+manifests are `0.2.4`; `npm view transcreate-mcp-server version` is `0.2.4` and `dist-tags` is
+`{"latest":"0.2.4"}`. Tag `v0.2.4` and the GitHub release exist (`2026-12-21T03:08:54Z`). npm
+11.12.1 has no `npm stage` command; `npm view versions` lists only the historical `0.0.0-stage`
+placeholder plus `0.2.2`, `0.2.3`, `0.2.4`, so no newer staged version was detected.
+
+**All 19 campaign files cleared 90 against the local MCP server.** Audited over stdio with the built
+`packages/mcp-server/dist/bin.js`, mapped as before (Show HN → `hackernews`, Dev.to → `devto`,
+Reddit/V2EX → `reddit`, X/Bluesky/小红书 → `x`, campaign READMEs → `reddit`). v0.1: README 100,
+devto-article 96, reddit-opensource 100, reddit-sideproject 100, v2ex 95, x-thread 100, xiaohongshu
+100. v0.2: README 100, bluesky-attribution-post 100, bluesky-handoff-post 100, bluesky-thread-v2
+100, bluesky-v024-post 100, devto-article 96, reddit-opensource 99, reddit-sideproject 99, show-hn
+100, v2ex 100, x-thread 100, xiaohongshu 100. No rewrites were needed (before = after for every
+file). `bluesky-v024-post.md` was an untracked handoff deliverable from 2026-12-23 (b5ky04) and is
+now committed; it carries one non-blocking warning (`platform.link-density`, 2.6 per 100 words vs
+the X guideline of 2) and still scores 100/pass. Lesson: a 100/100 with a warning is not the same as
+a clean audit — report warnings alongside scores, and commit handoff deliverables or a clean clone
+loses them. `node scripts/deai-scan.mjs campaigns` also passes (19 files, 2 quoted examples exempt).
+
+**Demo freshness was proven from the GIF, not from its date.** `node scripts/demo-audit.mjs` prints
+`17/100 FAIL` (three critical `ai-cliche` plus `platform.link-density`), `100/100 PASS`, and the
+install line `npx -y transcreate-mcp-server`. Extracting the last GIF frame confirms it shows the
+same scores, rule ids, messages, and command. `docs/demo.gif` is 52,884 bytes (< 2 MB, mtime
+2026-12-11), so no re-record was needed despite code commits since then (output did not change).
+
+**No new real feedback arrived this week; no rule was invented.** The only `.orca/inbox/` item and
+GitHub issue is the 2026-12-19 Bluesky attribution request, already shipped in `5524ec3` (PR #2,
+closed) and covered by `packages/mcp-server/tests/attribution.test.ts`. The latest lesson —
+quoted/inline-code/blockquote translationese is informational — remains locked by
+`packages/mcp-server/tests/audit.test.ts` (quoted, mixed, and every unquoted rule cases). Full suite
+re-run: 332 passing.
+
+**The launch checklist lagged the shipped version.** Both README checklists still stopped at
+`v0.2.3` even though `v0.2.4` is tagged, published, and released. Added the checked `v0.2.4` line to
+`README.md` and `README_ZH.md`. Lesson: the weekly review must reconcile tags/releases/npm with the
+checklist, not just test counts; a shipped release should tick its own line in the same release
+commit.
+
+**Docs truth:** `README.md` / `README_ZH.md` updated with the `v0.2.4` release checklist item;
+`RELEASE_NOTES.md` already describes the shipped `0.2.4` changes and needed no edit. No code or
+rules changed this round; `pnpm -r typecheck/test/build`, `docs-truth`, `deai-scan`, and
+`handoff:status` stayed green.
+
 ## 2026-12-21 — weekly self-review
 
 **An exemption applied to one rule family leaks everywhere else.** The 2026-12-14 review taught the
