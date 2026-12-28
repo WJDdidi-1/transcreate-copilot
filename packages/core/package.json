@@ -1,6 +1,6 @@
 {
   "name": "@transcreate/core",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "Cross-cultural transcreation engine: platform rules, prompt pipeline, and BYOK LLM client.",
   "license": "MIT",

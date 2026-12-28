@@ -1,3 +1,30 @@
+# TransCreate Copilot v0.2.5 (2026-12-28) — weekly review docs, launch checklist, release post
+
+Documentation-only patch release rolling up the 2026-12-28 weekly review. No tool, rule, or runtime
+behavior changed; the `ruleVersion` and `rulebook.version` strings track the package version and now
+read `0.2.5`.
+
+## What changed
+
+1. **Launch checklist reconciled with npm and GitHub.** `README.md` and `README_ZH.md` now tick the
+   published `transcreate-mcp-server@0.2.4` release, tag `v0.2.4`, and GitHub release line alongside
+   the earlier releases.
+2. **Bluesky release post recorded.** `campaigns/v0.2-launch/bluesky-v024-post.md` adds the two
+   v0.2.4 post variants (npm link and GitHub release link); the handoff deliverable from 2026-12-23
+   is now committed instead of living only in an untracked handoff output.
+3. **Weekly self-review entry.** `docs/learning-log.md` records the 2026-12-28 run: install parity
+   with a frozen lockfile, CI green, 332 tests, all 19 campaign files scoring 90+ against the local
+   MCP server, demo freshness verified from the GIF frames, and no new external feedback or rule
+   changes. Lesson recorded: a release should tick its own checklist line in the same release
+   commit.
+
+## Verification
+
+`pnpm -r typecheck && pnpm -r test && pnpm -r build` pass. The suite is core 123, MCP server 82,
+quota router 46, growth agent 81 (332 total), matching `node scripts/docs-truth.mjs`. No code or
+rule changed; only version strings, the rulebook version, docs, and release notes moved from
+`0.2.4` to `0.2.5`.
+
 # TransCreate Copilot v0.2.4 (2026-12-21) — Bluesky and Dev.to connectors, Gemini 4 Hydrogen drafting route, per-rule attribution
 
 Internal automation release plus source attribution on the published MCP tools.
